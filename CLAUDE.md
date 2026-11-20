@@ -85,6 +85,19 @@ sounds, TTS through HA, self-update from GitHub Releases, start on boot.
   websocket, including a refused alarm code), `test/mqtt_client_test.dart` a fake broker,
   `test/adb_test.dart` a fake adbd. A widget test of a flow (see `alarm_widget_test.dart`)
   must use bounded pumps and must not `await conn.dispose()` under fake async.
+- **Voice: the microphone either listens for the wake word or streams, never both.**
+  `VoiceEngine.kt` runs one AudioRecord thread (16 kHz mono, 40 ms chunks); while Dart has
+  `stream` on, chunks go to HA and the detector sees nothing, so a wake word mid-sentence
+  does not restart the run. Wake detection is off while the answer plays (`wake false`,
+  then `quiet()` after), or the panel wakes itself through its own speaker. Barge-in is out
+  of scope. Dart owns the conversation (`lib/voice/assistant.dart`, one `assist_pipeline/run`
+  from stt to tts over the existing socket, audio as binary frames with the handler byte).
+- **The wake word's feature extractor is not tunable.** `android/app/src/main/cpp` is
+  TensorFlow's micro_frontend with microWakeWord's exact settings; models only work on
+  features bit-identical to what they were trained on. `tool/voice_frontend/check.sh`
+  compares it with pymicro-features; run it after touching the C. Tuning is the `cutoff`.
+- **RECORD_AUDIO is a runtime permission.** The first `start` asks on screen and starts the
+  mic after the grant; on a panel nobody taps, grant it with `adb shell pm grant`.
 - Sounds are synthesised by `tool/sounds.py`, which also writes `lib/audio/sounds.dart`;
   edit the script, never the outputs. A test holds the folder and the list equal.
 
@@ -106,8 +119,11 @@ lib/config/    settings (+ setup.json), Lovelace -> pages, screensaver config
 lib/ui/        pager, warm-up, screensaver, sheets, keypad, setup screen, theme
 lib/cards/     one file per card, registry, PanelEnv
 lib/util/      colour clamp, icons, formatting, proximity, Device (MethodChannel), FrameWatch
-android/       MainActivity (sensors, brightness, volume, vibrate, tick), BootReceiver
-tool/          sounds.py (generator), adb_probe.dart (adb client against a real device)
+lib/voice/     Assist conversation, wake word model loader, the voice MethodChannel
+android/       MainActivity (sensors, brightness, volume, vibrate, tick, voice), BootReceiver;
+               voice/ (mic loop, LiteRT wake word) and cpp/ (micro_frontend over JNI)
+tool/          sounds.py (generator), adb_probe.dart (adb client against a real device),
+               voice_frontend/ (check.sh: the C frontend against pymicro-features)
 test/          everything above against fakes
 ```
 

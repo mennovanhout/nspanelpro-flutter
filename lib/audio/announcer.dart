@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -25,6 +26,43 @@ class Announcer {
   ///   /local/x.mp3            a path on HA
   ///   https://...             any URL
   Future<void> play(String ref) async {
+    if (!await _load(ref)) return;
+    try {
+      await _player.play();
+    } catch (e) {
+      debugPrint('play failed for $ref: $e');
+    }
+  }
+
+  /// Plays [ref] and completes when it ended, was stopped (the Stop audio
+  /// button), or after [cap] - the voice assistant waits for its answer to
+  /// finish before it listens for the wake word again.
+  Future<void> playAndWait(
+    String ref, {
+    Duration cap = const Duration(seconds: 60),
+  }) async {
+    if (!await _load(ref)) return;
+    // loaded, so the state is ready now; idle again means stopped
+    final done = _player.processingStateStream.firstWhere(
+      (s) => s == ProcessingState.completed || s == ProcessingState.idle,
+    );
+    unawaited(
+      _player.play().catchError((Object e) {
+        debugPrint('play failed for $ref: $e');
+      }),
+    );
+    try {
+      await done.timeout(cap);
+    } on TimeoutException {
+      debugPrint('play: $ref still going after ${cap.inSeconds} s, stopping');
+      await _player.stop();
+    } catch (e) {
+      debugPrint('play failed for $ref: $e');
+    }
+  }
+
+  /// Points the player at [ref]; false (and a log line) when it cannot.
+  Future<bool> _load(String ref) async {
     try {
       if (ref.startsWith('sound:')) {
         final name = ref.substring(6).trim().toLowerCase();
@@ -41,9 +79,10 @@ class Announcer {
         }
         await _player.setUrl(settings.resolve(url));
       }
-      await _player.play();
+      return true;
     } catch (e) {
       debugPrint('play failed for $ref: $e');
+      return false;
     }
   }
 

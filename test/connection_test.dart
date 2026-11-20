@@ -37,16 +37,106 @@ class FakeHa implements HaTransport {
   final _subs = <int, String>{};
   bool closed = false;
 
+  // ---- the voice pipeline (assist_pipeline/run) ----
+  /// Every binary frame, handler byte included.
+  final binary = <List<int>>[];
+
+  /// Every assist_pipeline/run message.
+  final runs = <Map<String, dynamic>>[];
+
+  /// HA's VAD: after this many audio frames it says the speech ended.
+  /// Null = it never does (the panel's safety timeout has to end it).
+  int? vadAfterFrames;
+
+  /// An error code the pipeline ends with after the speech, instead of an
+  /// answer (`stt-no-text-recognized`, say).
+  String? pipelineError;
+
+  /// Whether the answer asks for a reply without a wake word.
+  bool continueConversation = false;
+
+  /// False: the answer has no speech, so no tts-end.
+  bool speaks = true;
+  int? _runId;
+  int _runFrames = 0;
+
   @override
   Stream<String> get messages => _out.stream;
 
   void _emit(Map<String, dynamic> m) => _out.add(jsonEncode(m));
+
+  void _event(String type, [Map<String, dynamic> data = const {}]) => _emit({
+    'id': _runId,
+    'type': 'event',
+    'event': {'type': type, 'data': data, 'timestamp': 'now'},
+  });
+
+  @override
+  void sendBytes(List<int> data) {
+    binary.add(List.of(data));
+    if (_runId == null || data.isEmpty || data.first != 7) return;
+    if (data.length > 1) {
+      _runFrames++;
+      if (_runFrames == vadAfterFrames) _event('stt-vad-end');
+      return;
+    }
+    // the handler byte alone: the panel is done talking
+    final err = pipelineError;
+    if (err != null) {
+      _event('error', {'code': err, 'message': 'fake error $err'});
+      _event('run-end');
+      _runId = null;
+      return;
+    }
+    _event('stt-end', {
+      'stt_output': {'text': 'what time is it'},
+    });
+    _event('intent-start');
+    _event('intent-end', {
+      'intent_output': {
+        'conversation_id': 'conv-${runs.length}',
+        'continue_conversation': continueConversation,
+        'response': {
+          'speech': {
+            'plain': {'speech': 'It is noon'},
+          },
+        },
+      },
+    });
+    if (speaks) {
+      _event('tts-start');
+      _event('tts-end', {
+        'tts_output': {
+          'url': '/api/tts_proxy/x.mp3',
+          'mime_type': 'audio/mpeg',
+        },
+      });
+    }
+    _event('run-end');
+    _runId = null;
+  }
 
   @override
   void send(String data) {
     final msg = (jsonDecode(data) as Map).cast<String, dynamic>();
     sent.add(msg);
     switch (msg['type']) {
+      case 'assist_pipeline/run':
+        runs.add(msg);
+        _runId = msg['id'] as int;
+        _runFrames = 0;
+        _emit({
+          'id': msg['id'],
+          'type': 'result',
+          'success': true,
+          'result': null,
+        });
+        _event('run-start', {
+          'pipeline': 'sammy',
+          'language': 'en',
+          'runner_data': {'stt_binary_handler_id': 7, 'timeout': 300},
+        });
+        _event('stt-start');
       case 'auth':
         _emit(
           msg['access_token'] == acceptToken
@@ -375,6 +465,25 @@ void main() {
     await unsub();
     expect(fake.sent.any((m) => m['type'] == 'unsubscribe_events'), isTrue);
   });
+
+  test(
+    'binary frames carry the handler id first, and not while offline',
+    () async {
+      conn.sendBinary(7, [1, 2]);
+      final ready = Completer<void>();
+      conn.onReady = ready.complete;
+      await conn.start();
+      await ready.future;
+      expect(fake.binary, isEmpty, reason: 'nothing before auth');
+
+      conn.sendBinary(7, [1, 2, 3]);
+      conn.sendBinary(7, const []);
+      expect(fake.binary, [
+        [7, 1, 2, 3],
+        [7],
+      ]);
+    },
+  );
 
   test('a rejected token is reported and not retried', () async {
     final bad = HaConnection(

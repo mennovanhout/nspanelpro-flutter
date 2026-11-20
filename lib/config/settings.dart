@@ -22,6 +22,7 @@ class Settings {
     this.feedback,
     this.overrides,
     this.brightness,
+    this.voice,
     int textSize = 100,
     this.language = '',
     this.haLanguage = '',
@@ -72,6 +73,32 @@ class Settings {
         10,
         100000,
       );
+
+  /// Voice: {enabled, wake_word, pipeline, status_entity, cutoff, sounds}.
+  /// Null = no microphone at all. Also under `voice` in setup.json.
+  Map<String, dynamic>? voice;
+
+  /// On when there is a voice block that does not say `enabled: false`.
+  bool get voiceEnabled => voice != null && voice!['enabled'] != false;
+
+  /// URL of the microWakeWord JSON, usually `/local/wakewords/x.json` on HA;
+  /// empty = no wake word, only the button on HA's device page.
+  String get voiceWakeWord => voice?['wake_word']?.toString().trim() ?? '';
+
+  /// An Assist pipeline id; empty = HA's preferred pipeline.
+  String get voicePipeline => voice?['pipeline']?.toString().trim() ?? '';
+
+  /// An input_select with the options idle/listening/thinking/responding
+  /// that the panel keeps up to date; empty = none.
+  String get voiceStatusEntity =>
+      voice?['status_entity']?.toString().trim() ?? '';
+
+  /// Overrides the model's own probability_cutoff, for tuning.
+  double? get voiceCutoff => (voice?['cutoff'] as num?)?.toDouble();
+
+  /// The listening chime and the error buzz.
+  bool get voiceSounds =>
+      voice?['sounds'] is bool ? voice!['sounds'] as bool : true;
 
   bool get touchSound =>
       feedback?['sound'] is bool ? feedback!['sound'] as bool : true;
@@ -144,6 +171,7 @@ class Settings {
   static const _kFeedback = 'feedback';
   static const _kOverrides = 'overrides';
   static const _kBrightness = 'brightness';
+  static const _kVoice = 'voice';
   static const _kTextSize = 'text_size';
   static const _kLanguage = 'language';
   static const _kHaLanguage = 'ha_language';
@@ -183,62 +211,68 @@ class Settings {
       final j = jsonDecode(await f.readAsString());
       await f.delete();
       if (j is! Map) return false;
-      // Partial: only the keys present are changed, so a file with just
-      // `screensaver` in it adjusts the screensaver and touches nothing else.
-      final current = await load();
-      final url = j['url']?.toString().trim() ?? current?.url ?? '';
-      final token = j['token']?.toString().trim() ?? current?.token ?? '';
-      if (url.isEmpty || token.isEmpty) return false;
-      final s = Settings(
-        url: url,
-        token: token,
-        dashboard: j.containsKey('dashboard')
-            ? (j['dashboard']?.toString().trim() ?? '')
-            : (current?.dashboard ?? ''),
-        cachedConfig: current?.cachedConfig,
-        screensaver: j.containsKey('screensaver')
-            ? (j['screensaver'] is Map
-                  ? (j['screensaver'] as Map).cast<String, dynamic>()
-                  : null)
-            : current?.screensaver,
-        mqtt: j.containsKey('mqtt')
-            ? (j['mqtt'] is Map
-                  ? (j['mqtt'] as Map).cast<String, dynamic>()
-                  : null)
-            : current?.mqtt,
-        name: j['name']?.toString().trim() ?? current?.name ?? 'NSPanel',
-        ttsEngine:
-            j['tts_engine']?.toString().trim() ?? current?.ttsEngine ?? '',
-        feedback: j.containsKey('feedback')
-            ? (j['feedback'] is Map
-                  ? (j['feedback'] as Map).cast<String, dynamic>()
-                  : null)
-            : current?.feedback,
-        overrides: current?.overrides,
-        brightness: j.containsKey('brightness')
-            ? (j['brightness'] is Map
-                  ? (j['brightness'] as Map).cast<String, dynamic>()
-                  : null)
-            : current?.brightness,
-        textSize:
-            (j['text_size'] as num?)?.toInt() ?? current?.textSize ?? 100,
-        language: j.containsKey('language')
-            ? _languageSetting(j['language']?.toString())
-            : current?.language ?? '',
-        haLanguage: current?.haLanguage ?? '',
-        returnAfter: (j['return_after'] as num?)?.toInt() ??
-            current?.returnAfter ??
-            0,
-        popupTimeout: (j['popup_timeout'] as num?)?.toInt() ??
-            current?.popupTimeout ??
-            30,
-      );
+      final s = fromSetup(j.cast<String, dynamic>(), await load());
+      if (s == null) return false;
       await s.save();
       return true;
     } catch (e) {
       debugPrint('setup.json: $e');
       return false;
     }
+  }
+
+  /// setup.json on top of what the panel has. Partial: only the keys present
+  /// are changed, so a file with just `screensaver` in it adjusts the
+  /// screensaver and touches nothing else. Null without a url and a token.
+  static Settings? fromSetup(Map<String, dynamic> j, Settings? current) {
+    final url = j['url']?.toString().trim() ?? current?.url ?? '';
+    final token = j['token']?.toString().trim() ?? current?.token ?? '';
+    if (url.isEmpty || token.isEmpty) return null;
+    return Settings(
+      url: url,
+      token: token,
+      dashboard: j.containsKey('dashboard')
+          ? (j['dashboard']?.toString().trim() ?? '')
+          : (current?.dashboard ?? ''),
+      cachedConfig: current?.cachedConfig,
+      screensaver: j.containsKey('screensaver')
+          ? (j['screensaver'] is Map
+                ? (j['screensaver'] as Map).cast<String, dynamic>()
+                : null)
+          : current?.screensaver,
+      mqtt: j.containsKey('mqtt')
+          ? (j['mqtt'] is Map
+                ? (j['mqtt'] as Map).cast<String, dynamic>()
+                : null)
+          : current?.mqtt,
+      name: j['name']?.toString().trim() ?? current?.name ?? 'NSPanel',
+      ttsEngine: j['tts_engine']?.toString().trim() ?? current?.ttsEngine ?? '',
+      feedback: j.containsKey('feedback')
+          ? (j['feedback'] is Map
+                ? (j['feedback'] as Map).cast<String, dynamic>()
+                : null)
+          : current?.feedback,
+      overrides: current?.overrides,
+      brightness: j.containsKey('brightness')
+          ? (j['brightness'] is Map
+                ? (j['brightness'] as Map).cast<String, dynamic>()
+                : null)
+          : current?.brightness,
+      voice: j.containsKey('voice')
+          ? (j['voice'] is Map
+                ? (j['voice'] as Map).cast<String, dynamic>()
+                : null)
+          : current?.voice,
+      textSize: (j['text_size'] as num?)?.toInt() ?? current?.textSize ?? 100,
+      language: j.containsKey('language')
+          ? _languageSetting(j['language']?.toString())
+          : current?.language ?? '',
+      haLanguage: current?.haLanguage ?? '',
+      returnAfter:
+          (j['return_after'] as num?)?.toInt() ?? current?.returnAfter ?? 0,
+      popupTimeout:
+          (j['popup_timeout'] as num?)?.toInt() ?? current?.popupTimeout ?? 30,
+    );
   }
 
   static Future<Settings?> load() async {
@@ -260,6 +294,7 @@ class Settings {
       feedback: _map(p, _kFeedback),
       overrides: _map(p, _kOverrides),
       brightness: _map(p, _kBrightness),
+      voice: _map(p, _kVoice),
       textSize: p.getInt(_kTextSize) ?? 100,
       language: p.getString(_kLanguage) ?? '',
       haLanguage: p.getString(_kHaLanguage) ?? '',
@@ -286,6 +321,7 @@ class Settings {
       _kFeedback: feedback,
       _kOverrides: overrides,
       _kBrightness: brightness,
+      _kVoice: voice,
     };
     for (final e in maps.entries) {
       if (e.value == null) {
@@ -319,6 +355,7 @@ class Settings {
     await p.remove(_kTts);
     await p.remove(_kOverrides);
     await p.remove(_kBrightness);
+    await p.remove(_kVoice);
   }
 
   /// The dashboard's url_path, however it was typed. People paste what the

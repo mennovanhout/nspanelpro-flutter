@@ -35,10 +35,13 @@ import 'ui/theme.dart';
 import 'ui/warmup.dart';
 import 'update/updater.dart';
 import 'util/proximity.dart';
+import 'voice/assistant.dart';
+import 'voice/model.dart';
+import 'voice/voice_channel.dart';
 
 /// Reported to Home Assistant as the device's sw_version. Keep in step with
 /// pubspec.yaml.
-const appVersion = '0.10.0';
+const appVersion = '0.11.0';
 
 class NsPanelApp extends StatefulWidget {
   const NsPanelApp({super.key});
@@ -299,6 +302,8 @@ class _DashboardState extends State<Dashboard> {
     _conn.onReady = () {
       _loadConfig();
       _followHaLanguage();
+      _startVoice();
+      _voice.report();
     };
     _conn.status.addListener(_onStatus);
     _conn.start();
@@ -313,6 +318,14 @@ class _DashboardState extends State<Dashboard> {
       }
     });
     _announcer = Announcer(settings: widget.settings, conn: _conn);
+    _voice = VoiceAssistant(
+      conn: _conn,
+      states: _states,
+      settings: widget.settings,
+      io: ChannelVoiceIo(),
+      play: _announcer.play,
+      playAndWait: _announcer.playAndWait,
+    )..state.addListener(_voiceChanged);
     // host and user only - the password never goes anywhere near a log
     debugPrint(
       widget.settings.hasMqtt
@@ -326,6 +339,7 @@ class _DashboardState extends State<Dashboard> {
   // ---- the panel as a Home Assistant device, over MQTT ---------------------
 
   late final Announcer _announcer;
+  late final VoiceAssistant _voice;
   PanelBridge? _bridge;
   MqttClient? _mqtt;
   final _pageJump = PageJump();
@@ -378,6 +392,7 @@ class _DashboardState extends State<Dashboard> {
       onWake: _wake,
       onInstall: () => widget.updater.install(),
       onSetting: _onSetting,
+      onVoiceStart: _voice.start,
     );
     _bridge = b;
     // the update entity follows the updater; the first check is half a
@@ -411,6 +426,7 @@ class _DashboardState extends State<Dashboard> {
       _followLight(lux);
     }, onError: (_) {});
     b.screensaver(_saving);
+    b.voice(_voice.state.value.name);
     b.page(0);
     _publishSettings();
     _publishDiagnostics();
@@ -492,6 +508,47 @@ class _DashboardState extends State<Dashboard> {
     b.setting('language', PanelBridge.languageOption(st.language));
     b.setting('return_after', st.returnAfter.toString());
     b.setting('popup_timeout', st.popupTimeout.toString());
+    b.setting('voice_enabled', st.voiceEnabled ? 'ON' : 'OFF');
+  }
+
+  // ---- voice -----------------------------------------------------------------
+
+  bool _voiceStarting = false;
+
+  /// The microphone and the wake word, once HA is there (the model comes
+  /// from HA's /local). Nothing happens without a voice block in setup.json
+  /// or the switch on the device page.
+  Future<void> _startVoice() async {
+    final st = widget.settings;
+    if (!st.voiceEnabled || _voice.enabled || _voiceStarting) return;
+    _voiceStarting = true;
+    try {
+      WakeWordModel? model;
+      if (st.voiceWakeWord.isNotEmpty) {
+        final dir = await getApplicationSupportDirectory();
+        model = await loadWakeWord(
+          st.resolve(st.voiceWakeWord),
+          dir: Directory('${dir.path}/wakewords'),
+          cutoff: st.voiceCutoff,
+        );
+        if (model == null) {
+          debugPrint('voice: no wake word model, only the button works');
+        }
+      }
+      if (!mounted || !st.voiceEnabled) return;
+      await _voice.enable(model: model);
+    } catch (e) {
+      debugPrint('voice: could not start: $e');
+    } finally {
+      _voiceStarting = false;
+    }
+  }
+
+  void _voiceChanged() {
+    final v = _voice.state.value;
+    _bridge?.voice(v.name);
+    // a question asked of a sleeping panel lights it up
+    if (v == VoiceState.listening && _saving) _wake();
   }
 
   // ---- language --------------------------------------------------------------
@@ -550,6 +607,13 @@ class _DashboardState extends State<Dashboard> {
       case 'return_after' when n != null:
         st.returnAfter = n.round();
         _returner.seconds = st.returnAfter;
+      case 'voice_enabled':
+        st.voice = {...?st.voice, 'enabled': on};
+        if (on) {
+          unawaited(_startVoice());
+        } else {
+          unawaited(_voice.disable());
+        }
       case 'language':
         final code = PanelBridge.languageCode(value);
         if (code == null) return;
@@ -622,6 +686,8 @@ class _DashboardState extends State<Dashboard> {
     _proxAlways?.cancel();
     _lightSub?.cancel();
     _mqtt?.dispose();
+    _voice.state.removeListener(_voiceChanged);
+    _voice.dispose();
     _announcer.dispose();
     _pageJump.dispose();
     _returner.dispose();

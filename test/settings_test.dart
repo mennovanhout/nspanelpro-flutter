@@ -27,4 +27,59 @@ void main() {
     expect(s.resolve('/api/media_player_proxy/x?token=1'), 'http://10.0.0.2:8123/api/media_player_proxy/x?token=1');
     expect(s.resolve('https://cdn.example.com/a.jpg'), 'https://cdn.example.com/a.jpg');
   });
+
+  group('the voice block in setup.json', () {
+    final current = Settings(url: 'http://ha:8123', token: 't', name: 'Dining');
+
+    test('read in full', () {
+      final s = Settings.fromSetup({
+        'voice': {
+          'enabled': true,
+          'wake_word': '/local/wakewords/hey_sammy.json',
+          'pipeline': ' sammy ',
+          'status_entity': 'input_select.sammy_status',
+          'cutoff': 0.95,
+          'sounds': false,
+        },
+      }, current)!;
+      expect(s.voiceEnabled, isTrue);
+      expect(s.voiceWakeWord, '/local/wakewords/hey_sammy.json');
+      expect(s.voicePipeline, 'sammy');
+      expect(s.voiceStatusEntity, 'input_select.sammy_status');
+      expect(s.voiceCutoff, 0.95);
+      expect(s.voiceSounds, isFalse);
+      expect(s.name, 'Dining', reason: 'a partial file keeps the rest');
+      expect(s.token, 't');
+    });
+
+    test(
+      'defaults: on, no wake word, preferred pipeline, no status entity',
+      () {
+        final s = Settings.fromSetup({'voice': <String, dynamic>{}}, current)!;
+        expect(s.voiceEnabled, isTrue);
+        expect(s.voiceWakeWord, '');
+        expect(s.voicePipeline, '');
+        expect(s.voiceStatusEntity, '');
+        expect(s.voiceCutoff, isNull);
+        expect(s.voiceSounds, isTrue);
+      },
+    );
+
+    test('kept when the file does not mention it, cleared by null', () {
+      final on = Settings(url: 'u', token: 't', voice: {'enabled': true});
+      expect(Settings.fromSetup({'name': 'x'}, on)!.voiceEnabled, isTrue);
+      expect(Settings.fromSetup({'voice': null}, on)!.voiceEnabled, isFalse);
+      expect(
+        Settings.fromSetup({
+          'voice': {'enabled': false},
+        }, on)!.voiceEnabled,
+        isFalse,
+      );
+      expect(current.voiceEnabled, isFalse, reason: 'no block, no microphone');
+    });
+
+    test('no url or token anywhere is no settings', () {
+      expect(Settings.fromSetup({'voice': {}}, null), isNull);
+    });
+  });
 }

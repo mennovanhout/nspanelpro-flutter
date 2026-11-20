@@ -73,6 +73,7 @@ void main() {
       onStop: () => commands.add('stop'),
       onWake: () => commands.add('wake'),
       onSetting: (o, v) => commands.add('setting $o $v'),
+      onVoiceStart: () => commands.add('voice start'),
     );
   });
 
@@ -210,6 +211,8 @@ void main() {
     broker.deliver('nspanel/abc123/say/set', '{"url": "https://x/bell.mp3"}');
     broker.deliver('nspanel/abc123/say/set', '{"message": "Hello"}');
     broker.deliver('nspanel/abc123/stop/set', 'PRESS');
+    broker.deliver('nspanel/abc123/voice_start/set', 'PRESS');
+    broker.deliver('nspanel/abc123/voice_enabled/set', 'OFF');
     await pumpEventQueue();
     expect(commands, [
       'brightness 128',
@@ -222,7 +225,36 @@ void main() {
       'play https://x/bell.mp3',
       'say Hello',
       'stop',
+      'voice start',
+      'setting voice_enabled OFF',
     ]);
+  });
+
+  test('voice: a status sensor, a start button and an on/off switch', () async {
+    final configs = bridge.discoveryConfigs();
+    final sensor = configs['sensor/abc123/voice']!;
+    expect(sensor['state_topic'], 'nspanel/abc123/voice');
+    expect(sensor['device_class'], 'enum');
+    expect(sensor['options'], [
+      'off',
+      'idle',
+      'listening',
+      'thinking',
+      'responding',
+    ]);
+    expect(
+      configs['button/abc123/voice_start']!['command_topic'],
+      'nspanel/abc123/voice_start/set',
+    );
+    final sw = configs['switch/abc123/voice_enabled']!;
+    expect(sw['state_topic'], isNot(sensor['state_topic']));
+    expect(sw['entity_category'], 'config');
+
+    bridge.start();
+    await pumpEventQueue();
+    bridge.voice('listening');
+    await pumpEventQueue();
+    expect(broker.published['nspanel/abc123/voice'], 'listening');
   });
 
   test(

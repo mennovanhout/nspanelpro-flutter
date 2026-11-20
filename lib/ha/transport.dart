@@ -1,10 +1,15 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 /// The socket, abstracted just far enough that a test can stand in for
 /// Home Assistant. The connection logic never touches dart:io directly.
 abstract class HaTransport {
   Stream<String> get messages;
   void send(String data);
+
+  /// A binary frame: Home Assistant's binary handlers, the voice pipeline's
+  /// audio.
+  void sendBytes(List<int> data);
   Future<void> close();
 }
 
@@ -35,6 +40,10 @@ class WebSocketTransport implements HaTransport {
 
   @override
   void send(String data) => _ws.add(data);
+
+  @override
+  void sendBytes(List<int> data) =>
+      _ws.add(data is Uint8List ? data : Uint8List.fromList(data));
 
   @override
   Future<void> close() => _ws.close();

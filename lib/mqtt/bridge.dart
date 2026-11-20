@@ -40,6 +40,7 @@ class PanelBridge {
     this.onWake,
     this.onInstall,
     this.onSetting,
+    this.onVoiceStart,
   });
 
   final MqttClient mqtt;
@@ -57,6 +58,9 @@ class PanelBridge {
   final VoidCallback? onStop;
   final VoidCallback? onWake;
   final VoidCallback? onInstall;
+
+  /// The "Start conversation" button: talk without the wake word.
+  final VoidCallback? onVoiceStart;
 
   /// A panel setting changed from HA's device page: the object name and the
   /// raw payload. `settings_reset` is the button.
@@ -78,6 +82,16 @@ class PanelBridge {
     'language',
     'return_after',
     'popup_timeout',
+    'voice_enabled',
+  ];
+
+  /// What the voice sensor can say; `off` is no microphone.
+  static const voiceStates = [
+    'off',
+    'idle',
+    'listening',
+    'thinking',
+    'responding',
   ];
 
   /// The language select's options, each in its own language so whoever
@@ -200,6 +214,27 @@ class PanelBridge {
         'device': _device,
         'icon': 'mdi:stop',
       },
+      // voice: what the assistant is doing, a button to start talking
+      // without the wake word, and the microphone on/off
+      'sensor/$deviceId/voice': e('voice', {
+        'name': 'Voice',
+        'device_class': 'enum',
+        'options': voiceStates,
+        'icon': 'mdi:account-voice',
+      }),
+      'button/$deviceId/voice_start': {
+        'name': 'Start conversation',
+        'unique_id': 'nspanel_${deviceId}_voice_start',
+        'command_topic': '$base/voice_start/set',
+        'availability_topic': availabilityTopic,
+        'device': _device,
+        'icon': 'mdi:microphone-message',
+      },
+      'switch/$deviceId/voice_enabled': e('voice_enabled', {
+        'name': 'Voice assistant',
+        'icon': 'mdi:microphone',
+        ...conf,
+      }, command: true),
       'sensor/$deviceId/rssi': e('rssi', {
         'name': 'Wi-Fi signal',
         'device_class': 'signal_strength',
@@ -374,6 +409,7 @@ class PanelBridge {
       (_, v) => onScreensaver?.call(v.trim().toUpperCase() == 'ON'),
     );
     mqtt.subscribe('$base/stop/set', (_, _) => onStop?.call());
+    mqtt.subscribe('$base/voice_start/set', (_, _) => onVoiceStart?.call());
     mqtt.subscribe('$base/update/set', (_, v) {
       if (v.trim().toLowerCase() == 'install') onInstall?.call();
     });
@@ -484,6 +520,9 @@ class PanelBridge {
   );
 
   void screensaver(bool on) => _set('screensaver', on ? 'ON' : 'OFF');
+
+  /// One of [voiceStates].
+  void voice(String state) => _set('voice', state);
 
   /// The current value of one of [settingObjects], as HA should show it.
   void setting(String object, String value) => _set(object, value);

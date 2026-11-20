@@ -145,6 +145,18 @@ class HaConnection {
     return c.future;
   }
 
+  /// One frame for a binary handler, as HA's protocol has it: the handler
+  /// id as the first byte, then the payload. An empty payload (the id alone)
+  /// ends that handler's stream - for the voice pipeline, the end of speech.
+  /// Dropped while offline: a run does not survive the socket anyway.
+  void sendBinary(int handlerId, List<int> payload) {
+    if (!_authed || _t == null) return;
+    final frame = Uint8List(payload.length + 1)
+      ..[0] = handlerId
+      ..setRange(1, payload.length + 1, payload);
+    _t!.sendBytes(frame);
+  }
+
   /// Same shape as the frontend's connection.subscribeMessage. Resolves to an
   /// unsubscribe function.
   Future<Future<void> Function()> subscribe(

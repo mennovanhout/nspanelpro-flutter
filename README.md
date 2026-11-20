@@ -391,7 +391,7 @@ computer too; it has your token in it. A later file is a **partial** update — 
 it change — which is how you re-point a panel at a different dashboard, or adjust its
 screensaver, from your desk without re-entering the token. The full set of keys is `url`,
 `token`, `dashboard`, `name`, `mqtt`, `tts_engine`, `screensaver`, `feedback`, `brightness`,
-`text_size`, `language`, `return_after` and `popup_timeout`.
+`text_size`, `language`, `return_after`, `popup_timeout` and `voice`.
 
 ### Touch feedback
 
@@ -478,6 +478,9 @@ Give the app your MQTT broker and it registers itself through MQTT discovery: on
 | `select` Language | Home Assistant (follow it), English, Nederlands or Deutsch (see Panel settings) |
 | `button` Use dashboard settings | drops every override; the dashboard card is the config again |
 | `button` Stop audio | |
+| `sensor` Voice | `off`, `idle`, `listening`, `thinking` or `responding` (see Voice) |
+| `button` Start conversation | talk to Assist without the wake word (see Voice) |
+| `switch` Voice assistant | the microphone on or off (see Voice) |
 | Wi-Fi signal, SoC temperature, slow frames, app version, last touch | diagnostics |
 
 Availability is an MQTT will, so the device goes unavailable the moment the panel drops off.
@@ -584,6 +587,70 @@ There is no MQTT `media_player` platform in Home Assistant, so this does not mak
 one; announcements, chimes and a volume slider are what a small mono speaker is for. A real
 `media_player` entity would come from a DLNA renderer inside the app, which HA discovers on
 its own - a separate piece of work.
+
+## Voice
+
+The panel can be a voice satellite for Home Assistant's Assist: say the wake word, ask, and
+the answer comes out of the panel's speaker. The wake word runs on the panel itself, a
+[microWakeWord](https://github.com/kahrendt/microWakeWord) model like the ones ESPHome voice
+devices use, so **no audio leaves the panel until it hears the wake word**. After that the
+panel streams the microphone to HA through the websocket it already has (`assist_pipeline/run`),
+and HA does the rest with whatever pipeline you set up: speech-to-text, the conversation
+agent (an LLM, or HA's own intents), and text-to-speech.
+
+It is a client of Assist, not an Assist satellite device: HA does not list the panel under
+Voice assistants, and there is no `assist_satellite` entity. The panel's own MQTT entities
+stand in for it: a **Voice** sensor with what it is doing, a **Start conversation** button,
+and a **Voice assistant** switch.
+
+**1. The model on HA.** Put the trainer's two files, the `.tflite` and the `.json` next to
+it, in Home Assistant's `/config/www/wakewords/`, and check that
+`http://<ha>:8123/local/wakewords/hey_sammy.json` opens in a browser. `/local` needs no login.
+The panel reads `model`, `micro.probability_cutoff` and `micro.sliding_window_size` from the
+JSON, downloads the model once and keeps it; it only downloads it again when HA says the file
+changed.
+
+**2. setup.json:**
+
+```json
+{
+  "voice": {
+    "wake_word": "/local/wakewords/hey_sammy.json",
+    "pipeline": "",
+    "status_entity": "input_select.assistant_status"
+  }
+}
+```
+
+| Key | Default | What |
+| --- | --- | --- |
+| `enabled` | `true` | the microphone; also the Voice assistant switch on the device page |
+| `wake_word` | none | the model's JSON; without one only the Start conversation button works |
+| `pipeline` | HA's preferred | an Assist pipeline id (Developer tools, or `assist_pipeline/pipeline/list`) |
+| `status_entity` | none | an `input_select` with the options `idle`, `listening`, `thinking`, `responding` that the panel keeps up to date, for dashboards or other systems; skipped when HA has no such entity |
+| `cutoff` | the JSON's | the detection threshold, 0-1, for tuning |
+| `sounds` | `true` | a chime when it starts listening, a buzz when something failed |
+
+No `voice` block, no microphone.
+
+**3. The microphone permission.** The first start asks for it on screen; tap Allow once. Or
+from your desk:
+
+```bash
+adb shell pm grant nl.mennovanhout.nspanel android.permission.RECORD_AUDIO
+```
+
+**How a conversation goes.** The wake word wakes the screen and plays the chime; the panel
+streams until HA hears you stop (or 15 seconds pass), then shows `thinking` while HA works.
+While the answer plays, the wake word is off, so the panel does not wake itself with its own
+voice. When the agent asks something back, the panel listens again without a wake word, in
+the same conversation. A wake word within five minutes of the last answer continues that
+conversation too.
+
+**Tuning.** Once a minute the log has the highest probability the model reached
+(`adb logcat -s flutter | grep "wake word peak"`). Read it in silence, with the TV on, and
+when you say the wake word: the cutoff belongs between the noise and you. Missed wake words:
+a lower `cutoff`. Wake-ups from the TV: a higher one.
 
 ## Motion
 

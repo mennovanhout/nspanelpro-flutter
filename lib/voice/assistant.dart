@@ -1,0 +1,305 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../config/settings.dart';
+import '../ha/connection.dart';
+import '../ha/states.dart';
+import 'model.dart';
+import 'voice_channel.dart';
+
+/// `off` until the microphone runs; the other four are what
+/// `input_select.*_status` and the MQTT `voice` sensor show.
+enum VoiceState { off, idle, listening, thinking, responding }
+
+/// The panel as a voice satellite for Home Assistant's Assist.
+///
+/// The wake word runs on the panel (VoiceEngine.kt); nothing leaves it until
+/// that fires or [start] is called. Then one `assist_pipeline/run` from
+/// speech to speech: the mic's PCM goes to HA as binary frames until HA's VAD
+/// hears the end (or [vadTimeout] passes), HA does STT, the agent and TTS,
+/// and the panel plays the answer - with the wake word off meanwhile, so
+/// the panel does not wake itself. An answer that asks something back
+/// (`continue_conversation`) listens again without a wake word.
+class VoiceAssistant {
+  VoiceAssistant({
+    required this.conn,
+    required this.states,
+    required this.settings,
+    required this.io,
+    required this.play,
+    required this.playAndWait,
+    this.vadTimeout = const Duration(seconds: 15),
+    this.conversationTtl = const Duration(minutes: 5),
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now {
+    conn.status.addListener(_onConnection);
+  }
+
+  final HaConnection conn;
+  final HaStates states;
+  final Settings settings;
+  final VoiceIo io;
+
+  /// A short sound, not waited for (the listening chime, the error buzz).
+  final Future<void> Function(String ref) play;
+
+  /// The spoken answer; completes when it finished playing.
+  final Future<void> Function(String ref) playAndWait;
+
+  /// How long the panel streams when HA never hears the end of the speech.
+  final Duration vadTimeout;
+
+  /// A follow-up within this long continues the same conversation.
+  final Duration conversationTtl;
+  final DateTime Function() _now;
+
+  final state = ValueNotifier(VoiceState.off);
+
+  StreamSubscription<VoiceEvent>? _events;
+  _Run? _run;
+  String? _conversation;
+  DateTime? _conversationAt;
+  String? _reported;
+  bool _disposed = false;
+
+  bool get enabled => state.value != VoiceState.off;
+
+  /// Starts the microphone; [model] null means no wake word, only [start].
+  Future<void> enable({WakeWordModel? model}) async {
+    if (_disposed) return;
+    _events ??= io.events.listen(_onIo);
+    final granted = await io.start(
+      model: model?.path,
+      cutoff: model?.cutoff ?? 0.97,
+      window: model?.window ?? 5,
+    );
+    debugPrint(
+      'voice: on, ${model == null ? 'no wake word' : 'wake word ${model.name ?? model.path} '
+                '(cutoff ${model.cutoff}, window ${model.window})'}'
+      '${granted ? '' : ', waiting for the microphone permission'}',
+    );
+    _set(VoiceState.idle);
+  }
+
+  Future<void> disable() async {
+    final r = _run;
+    if (r != null) _finish(r);
+    await io.stop();
+    if (state.value != VoiceState.off) debugPrint('voice: off');
+    _set(VoiceState.off);
+  }
+
+  /// A conversation without the wake word: a button on HA's device page.
+  Future<void> start() async {
+    if (state.value != VoiceState.idle) return; // off, or already talking
+    if (!conn.isOnline) {
+      debugPrint('voice: not connected to Home Assistant');
+      return;
+    }
+    await _begin(followUp: false);
+  }
+
+  Future<void> dispose() async {
+    _disposed = true;
+    conn.status.removeListener(_onConnection);
+    final r = _run;
+    if (r != null) _finish(r);
+    await _events?.cancel();
+    try {
+      await io.stop();
+    } catch (_) {
+      // the engine is going away with the activity anyway
+    }
+    state.dispose();
+  }
+
+  // ---- the run ---------------------------------------------------------------
+
+  Future<void> _begin({required bool followUp}) async {
+    final r = _run = _Run(followUp: followUp);
+    _set(VoiceState.listening);
+    if (settings.voiceSounds) unawaited(play('sound:notify'));
+    final at = _conversationAt;
+    final conversation = at != null && _now().difference(at) < conversationTtl
+        ? _conversation
+        : null;
+    try {
+      final unsub = await conn.subscribe({
+        'type': 'assist_pipeline/run',
+        'start_stage': 'stt',
+        'end_stage': 'tts',
+        'input': {'sample_rate': 16000},
+        if (settings.voicePipeline.isNotEmpty)
+          'pipeline': settings.voicePipeline,
+        'conversation_id': ?conversation,
+        'timeout': 60,
+      }, (ev) => _onEvent(r, ev));
+      if (r.done) {
+        unawaited(unsub());
+      } else {
+        r.unsub = unsub;
+      }
+    } catch (e) {
+      debugPrint('voice: the pipeline refused to start: $e');
+      if (settings.voiceSounds) unawaited(play('sound:error'));
+      _finish(r);
+    }
+  }
+
+  void _onEvent(_Run r, dynamic ev) {
+    if (r.done || ev is! Map) return;
+    final data = ev['data'] is Map ? ev['data'] as Map : const {};
+    switch (ev['type']) {
+      case 'run-start':
+        final h = (data['runner_data'] as Map?)?['stt_binary_handler_id'];
+        if (h is! int) return;
+        r.handler = h;
+        r.streaming = true;
+        unawaited(io.stream(true));
+        r.vad = Timer(vadTimeout, () {
+          debugPrint('voice: no end of speech after ${vadTimeout.inSeconds} s');
+          _endSpeech(r);
+        });
+      case 'stt-vad-end' || 'stt-end':
+        _endSpeech(r);
+      case 'intent-end':
+        final out = data['intent_output'] as Map?;
+        final id = out?['conversation_id'];
+        if (id is String && id.isNotEmpty) {
+          _conversation = id;
+          _conversationAt = _now();
+        }
+        r.continues = out?['continue_conversation'] == true;
+      case 'tts-end':
+        final url = (data['tts_output'] as Map?)?['url'];
+        if (url is String && url.isNotEmpty) unawaited(_speak(r, url));
+      case 'error':
+        final code = data['code'];
+        debugPrint('voice: $code: ${data['message']}');
+        // silence after "anything else?" is an answer, not a failure
+        final expected = r.followUp && code == 'stt-no-text-recognized';
+        if (settings.voiceSounds && !expected) unawaited(play('sound:error'));
+        _finish(r);
+      case 'run-end':
+        if (!r.speaking) _finish(r);
+    }
+  }
+
+  /// The end of what was said: the mic goes back to listening for the wake
+  /// word, and HA gets the empty frame that closes its audio stream.
+  void _endSpeech(_Run r) {
+    if (!r.streaming || r.done) return;
+    r.streaming = false;
+    r.vad?.cancel();
+    unawaited(io.stream(false));
+    conn.sendBinary(r.handler!, const []);
+    _set(VoiceState.thinking);
+  }
+
+  Future<void> _speak(_Run r, String url) async {
+    r.speaking = true;
+    _endSpeech(r);
+    _set(VoiceState.responding);
+    await io.wake(false);
+    try {
+      await playAndWait(url);
+    } catch (e) {
+      debugPrint('voice: playing the answer: $e');
+    }
+    if (r.done) return; // stopped meanwhile; _finish put the wake word back
+    r.speaking = false;
+    await io.wake(true);
+    await io.quiet();
+    final again = r.continues && conn.isOnline && !_disposed;
+    _finish(r, next: again);
+    if (again) await _begin(followUp: true);
+  }
+
+  /// [next]: another run follows at once, so no `idle` in between.
+  void _finish(_Run r, {bool next = false}) {
+    if (r.done) return;
+    r.done = true;
+    r.vad?.cancel();
+    if (r.streaming) {
+      r.streaming = false;
+      unawaited(io.stream(false));
+    }
+    if (r.speaking) unawaited(io.wake(true));
+    final unsub = r.unsub;
+    if (unsub != null) unawaited(unsub());
+    if (identical(_run, r)) _run = null;
+    if (!next && state.value != VoiceState.off && !_disposed) {
+      _set(VoiceState.idle);
+    }
+  }
+
+  void _onConnection() {
+    if (conn.status.value == HaStatus.online) {
+      // HA may have restarted, or missed the last change while we were
+      // away: say it again on the next change
+      _reported = null;
+      return;
+    }
+    final r = _run;
+    if (r == null) return;
+    debugPrint('voice: lost Home Assistant mid-conversation');
+    _finish(r);
+  }
+
+  /// Tells HA the current state again (after a reconnect, once the states
+  /// are in, so the helper is known).
+  void report() {
+    if (enabled) _set(state.value);
+  }
+
+  void _onIo(VoiceEvent e) {
+    switch (e) {
+      case WakeHeard():
+        debugPrint('voice: wake word');
+        unawaited(start());
+      case AudioChunk(:final pcm):
+        final r = _run;
+        if (r != null && r.streaming && !r.done) {
+          conn.sendBinary(r.handler!, pcm);
+        }
+      case VoiceError(:final message):
+        debugPrint('voice: $message');
+      case WakePeak(:final value):
+        debugPrint(
+          'voice: wake word peak ${value.toStringAsFixed(3)} in the last minute',
+        );
+    }
+  }
+
+  // ---- the status, for HA ----------------------------------------------------
+
+  void _set(VoiceState s) {
+    if (_disposed) return;
+    state.value = s;
+    if (s == VoiceState.off) return;
+    // the helper (input_select.sammy_status, say) that dashboards and other
+    // systems show; skipped when HA has no such entity
+    final id = settings.voiceStatusEntity;
+    if (id.isEmpty || states.get(id) == null || _reported == s.name) return;
+    _reported = s.name;
+    conn.callService('input_select', 'select_option', {
+      'entity_id': id,
+      'option': s.name,
+    });
+  }
+}
+
+class _Run {
+  _Run({required this.followUp});
+
+  /// Started by an answer that asked something back, not by a wake word.
+  final bool followUp;
+  int? handler;
+  bool streaming = false;
+  bool speaking = false;
+  bool continues = false;
+  bool done = false;
+  Timer? vad;
+  Future<void> Function()? unsub;
+}
