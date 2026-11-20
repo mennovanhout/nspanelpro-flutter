@@ -85,6 +85,12 @@ class Settings {
   /// empty = no wake word, only the button on HA's device page.
   String get voiceWakeWord => voice?['wake_word']?.toString().trim() ?? '';
 
+  /// More wake word JSONs for the select on the device page.
+  List<String> get voiceWakeWords => [
+    for (final u in (voice?['wake_words'] as List?) ?? const [])
+      if (u.toString().trim().isNotEmpty) u.toString().trim(),
+  ];
+
   /// An Assist pipeline id; empty = HA's preferred pipeline.
   String get voicePipeline => voice?['pipeline']?.toString().trim() ?? '';
 
@@ -95,6 +101,10 @@ class Settings {
 
   /// Overrides the model's own probability_cutoff, for tuning.
   double? get voiceCutoff => (voice?['cutoff'] as num?)?.toDouble();
+
+  /// The assistant's name on the voice overlay ("Sammy AI"); empty is
+  /// "Assist".
+  String get voiceName => voice?['name']?.toString().trim() ?? '';
 
   /// The listening chime and the error buzz.
   bool get voiceSounds =>

@@ -74,6 +74,14 @@ class DisplaySession {
   /// The panel's language, provided above the navigator by [L]; the
   /// dashboard sets it from the panel setting or Home Assistant.
   final strings = ValueNotifier<Strings>(Strings.en);
+
+  /// The voice overlay, built by the dashboard (which has the assistant) and
+  /// shown above everything, sheets and screensaver included; null for none.
+  final voice = ValueNotifier<Widget?>(null);
+
+  /// The voice overlay covers the whole screen right now, so what is under
+  /// it need not be painted.
+  final voiceCovering = ValueNotifier<bool>(false);
   StreamSubscription<dynamic>? _events;
   StreamSubscription<double>? _sensor;
   ProximityPresence? _presence;
@@ -141,6 +149,8 @@ class DisplaySession {
     controller.removeListener(_changed);
     controller.dispose();
     saverWeather.dispose();
+    voice.dispose();
+    voiceCovering.dispose();
     textScale.dispose();
     strings.dispose();
   }

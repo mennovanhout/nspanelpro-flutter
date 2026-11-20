@@ -387,6 +387,28 @@ class Strings {
   String setupUpdateTo(String v) => _t('Update to $v', 'Bijwerken naar $v', 'Auf $v aktualisieren');
   String get setupCheckUpdates =>
       _t('Check for updates', 'Zoeken naar updates', 'Nach Updates suchen');
+
+  // ---- voice ---------------------------------------------------------------
+
+  String get voiceListening => _t('Listening', 'Luisteren', 'Zuhören');
+  String get voiceListeningHint =>
+      _t('I am all ears…', 'Ik luister…', 'Ich höre zu…');
+  String get voiceThinking => _t('Thinking', 'Denken', 'Denken');
+  String get voiceThinkingHint =>
+      _t('Working on it…', 'Even nadenken…', 'Einen Moment…');
+  String get voiceResponding => _t('Responding', 'Antwoorden', 'Antworten');
+  String get voiceRespondingHint => _t('Speaking…', 'Aan het woord…', 'Spricht…');
+  String get voiceDone => _t('Done', 'Klaar', 'Fertig');
+  String get voiceDoneHint =>
+      _t('Tap to close', 'Tik om te sluiten', 'Zum Schließen tippen');
+  String get voiceFailed => _t(
+    'That did not work',
+    'Dat lukte niet',
+    'Das hat nicht geklappt',
+  );
+  String get voiceFailedHint =>
+      _t('Try again', 'Probeer het opnieuw', 'Versuch es noch einmal');
+  String get voiceClose => _t('Close', 'Sluiten', 'Schließen');
 }
 
 /// The panel's language, for every widget under it. Sits above the navigator

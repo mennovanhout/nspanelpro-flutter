@@ -32,10 +32,12 @@ import 'ui/saver_weather.dart';
 import 'ui/setup_screen.dart';
 import 'ui/sheet.dart';
 import 'ui/theme.dart';
+import 'ui/voice_overlay.dart';
 import 'ui/warmup.dart';
 import 'update/updater.dart';
 import 'util/proximity.dart';
 import 'voice/assistant.dart';
+import 'voice/catalog.dart';
 import 'voice/model.dart';
 import 'voice/voice_channel.dart';
 
@@ -66,7 +68,15 @@ class _NsPanelAppState extends State<NsPanelApp> {
     // the language outermost: the overlay's screensaver clock reads it too
     builder: (context, child) => L(
       strings: _display.strings,
-      child: DisplayOverlay(
+      child: Stack(
+        children: [
+          // not painted while the voice overlay covers it: no use drawing a
+          // dashboard nobody can see, every frame of the orb's animation
+          ValueListenableBuilder<bool>(
+            valueListenable: _display.voiceCovering,
+            builder: (context, covered, child) =>
+                Offstage(offstage: covered, child: child),
+            child: DisplayOverlay(
       controller: _display.controller,
       weather: _display.saverWeather,
       // Inside the overlay, so the screensaver keeps its own `clock_size`. The
@@ -86,6 +96,13 @@ class _NsPanelAppState extends State<NsPanelApp> {
           );
         },
       ),
+      ),
+          ),
+          ValueListenableBuilder<Widget?>(
+            valueListenable: _display.voice,
+            builder: (context, overlay, _) => overlay ?? const SizedBox.shrink(),
+          ),
+        ],
       ),
     ),
   );
@@ -325,6 +342,7 @@ class _DashboardState extends State<Dashboard> {
       io: ChannelVoiceIo(),
       play: _announcer.play,
       playAndWait: _announcer.playAndWait,
+      stopPlaying: _announcer.stop,
     )..state.addListener(_voiceChanged);
     // host and user only - the password never goes anywhere near a log
     debugPrint(
@@ -393,6 +411,7 @@ class _DashboardState extends State<Dashboard> {
       onInstall: () => widget.updater.install(),
       onSetting: _onSetting,
       onVoiceStart: _voice.start,
+      wakeWords: () => wakeWordOptions(widget.settings),
     );
     _bridge = b;
     // the update entity follows the updater; the first check is half a
@@ -509,6 +528,7 @@ class _DashboardState extends State<Dashboard> {
     b.setting('return_after', st.returnAfter.toString());
     b.setting('popup_timeout', st.popupTimeout.toString());
     b.setting('voice_enabled', st.voiceEnabled ? 'ON' : 'OFF');
+    b.setting('wake_word', wakeWordLabel(st));
   }
 
   // ---- voice -----------------------------------------------------------------
@@ -528,7 +548,9 @@ class _DashboardState extends State<Dashboard> {
         final dir = await getApplicationSupportDirectory();
         model = await loadWakeWord(
           st.resolve(st.voiceWakeWord),
-          dir: Directory('${dir.path}/wakewords'),
+          dir: Directory(
+            '${dir.path}/wakewords/${wakeWordCacheName(st.voiceWakeWord)}',
+          ),
           cutoff: st.voiceCutoff,
         );
         if (model == null) {
@@ -537,11 +559,27 @@ class _DashboardState extends State<Dashboard> {
       }
       if (!mounted || !st.voiceEnabled) return;
       await _voice.enable(model: model);
+      widget.display.voice.value = VoiceOverlay(
+        state: _voice.state,
+        heard: _voice.heard,
+        reply: _voice.reply,
+        failed: _voice.failed,
+        onClose: _voice.cancel,
+        covering: widget.display.voiceCovering,
+        name: st.voiceName,
+      );
     } catch (e) {
       debugPrint('voice: could not start: $e');
     } finally {
       _voiceStarting = false;
     }
+  }
+
+  /// Another wake word: the mic restarts with the new model.
+  Future<void> _restartVoice() async {
+    widget.display.voice.value = null;
+    await _voice.disable();
+    await _startVoice();
   }
 
   void _voiceChanged() {
@@ -612,8 +650,14 @@ class _DashboardState extends State<Dashboard> {
         if (on) {
           unawaited(_startVoice());
         } else {
+          widget.display.voice.value = null;
           unawaited(_voice.disable());
         }
+      case 'wake_word':
+        final voice = voiceWithWakeWord(st, value);
+        if (voice == null) return;
+        st.voice = voice;
+        if (st.voiceEnabled) unawaited(_restartVoice());
       case 'language':
         final code = PanelBridge.languageCode(value);
         if (code == null) return;
@@ -687,6 +731,12 @@ class _DashboardState extends State<Dashboard> {
     _lightSub?.cancel();
     _mqtt?.dispose();
     _voice.state.removeListener(_voiceChanged);
+    // after the frame: the app root listens, and the tree is locked now
+    final display = widget.display;
+    scheduleMicrotask(() {
+      display.voice.value = null;
+      display.voiceCovering.value = false;
+    });
     _voice.dispose();
     _announcer.dispose();
     _pageJump.dispose();

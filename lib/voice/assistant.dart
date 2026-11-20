@@ -29,6 +29,7 @@ class VoiceAssistant {
     required this.io,
     required this.play,
     required this.playAndWait,
+    this.stopPlaying,
     this.vadTimeout = const Duration(seconds: 15),
     this.conversationTtl = const Duration(minutes: 5),
     DateTime Function()? now,
@@ -47,6 +48,9 @@ class VoiceAssistant {
   /// The spoken answer; completes when it finished playing.
   final Future<void> Function(String ref) playAndWait;
 
+  /// Cuts the answer short, for [cancel].
+  final Future<void> Function()? stopPlaying;
+
   /// How long the panel streams when HA never hears the end of the speech.
   final Duration vadTimeout;
 
@@ -55,6 +59,15 @@ class VoiceAssistant {
   final DateTime Function() _now;
 
   final state = ValueNotifier(VoiceState.off);
+
+  /// What HA understood, once speech-to-text is done; empty meanwhile.
+  final heard = ValueNotifier('');
+
+  /// The answer as text, from the agent; empty until it has one.
+  final reply = ValueNotifier('');
+
+  /// The last conversation ended in an error rather than an answer.
+  final failed = ValueNotifier(false);
 
   StreamSubscription<VoiceEvent>? _events;
   _Run? _run;
@@ -86,7 +99,6 @@ class VoiceAssistant {
     final r = _run;
     if (r != null) _finish(r);
     await io.stop();
-    if (state.value != VoiceState.off) debugPrint('voice: off');
     _set(VoiceState.off);
   }
 
@@ -98,6 +110,16 @@ class VoiceAssistant {
       return;
     }
     await _begin(followUp: false);
+  }
+
+  /// Ends the conversation now: the overlay's tap. HA's run is released,
+  /// the answer stops, and the wake word listens again.
+  Future<void> cancel() async {
+    final r = _run;
+    if (r == null) return;
+    debugPrint('voice: cancelled');
+    _finish(r);
+    await stopPlaying?.call();
   }
 
   Future<void> dispose() async {
@@ -112,12 +134,18 @@ class VoiceAssistant {
       // the engine is going away with the activity anyway
     }
     state.dispose();
+    heard.dispose();
+    reply.dispose();
+    failed.dispose();
   }
 
   // ---- the run ---------------------------------------------------------------
 
   Future<void> _begin({required bool followUp}) async {
     final r = _run = _Run(followUp: followUp);
+    heard.value = '';
+    reply.value = '';
+    failed.value = false;
     _set(VoiceState.listening);
     if (settings.voiceSounds) unawaited(play('sound:notify'));
     final at = _conversationAt;
@@ -142,6 +170,7 @@ class VoiceAssistant {
       }
     } catch (e) {
       debugPrint('voice: the pipeline refused to start: $e');
+      failed.value = true;
       if (settings.voiceSounds) unawaited(play('sound:error'));
       _finish(r);
     }
@@ -161,8 +190,12 @@ class VoiceAssistant {
           debugPrint('voice: no end of speech after ${vadTimeout.inSeconds} s');
           _endSpeech(r);
         });
-      case 'stt-vad-end' || 'stt-end':
+      case 'stt-vad-end':
         _endSpeech(r);
+      case 'stt-end':
+        _endSpeech(r);
+        final text = (data['stt_output'] as Map?)?['text'];
+        if (text is String) heard.value = text.trim();
       case 'intent-end':
         final out = data['intent_output'] as Map?;
         final id = out?['conversation_id'];
@@ -171,6 +204,9 @@ class VoiceAssistant {
           _conversationAt = _now();
         }
         r.continues = out?['continue_conversation'] == true;
+        final speech = (((out?['response'] as Map?)?['speech'] as Map?)?['plain']
+            as Map?)?['speech'];
+        if (speech is String) reply.value = speech.trim();
       case 'tts-end':
         final url = (data['tts_output'] as Map?)?['url'];
         if (url is String && url.isNotEmpty) unawaited(_speak(r, url));
@@ -179,6 +215,7 @@ class VoiceAssistant {
         debugPrint('voice: $code: ${data['message']}');
         // silence after "anything else?" is an answer, not a failure
         final expected = r.followUp && code == 'stt-no-text-recognized';
+        if (!expected) failed.value = true;
         if (settings.voiceSounds && !expected) unawaited(play('sound:error'));
         _finish(r);
       case 'run-end':
@@ -276,6 +313,7 @@ class VoiceAssistant {
 
   void _set(VoiceState s) {
     if (_disposed) return;
+    if (state.value != s) debugPrint('voice: ${s.name}');
     state.value = s;
     if (s == VoiceState.off) return;
     // the helper (input_select.sammy_status, say) that dashboards and other

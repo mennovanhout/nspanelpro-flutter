@@ -35,6 +35,9 @@ Future<PanelEnv> _env(FakeHa fake) async {
 List<String> _everything(Strings t) => [
   t.unavailable, t.unknown, t.missing, t.on, t.off, t.turnOn, t.turnOff,
   t.stateOpen, t.stateClosed, t.loading, t.connecting, t.commandFailed,
+  t.voiceListening, t.voiceListeningHint, t.voiceThinking, t.voiceThinkingHint,
+  t.voiceResponding, t.voiceRespondingHint, t.voiceDone, t.voiceDoneHint,
+  t.voiceFailed, t.voiceFailedHint, t.voiceClose,
   for (final s in ['home', 'not_home', 'locked', 'unlocked', 'idle', 'standby', 'above_horizon'])
     t.state(s),
   ...t.daysShort, ...t.daysLong, ...t.months,

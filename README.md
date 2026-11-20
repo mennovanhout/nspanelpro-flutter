@@ -481,6 +481,7 @@ Give the app your MQTT broker and it registers itself through MQTT discovery: on
 | `sensor` Voice | `off`, `idle`, `listening`, `thinking` or `responding` (see Voice) |
 | `button` Start conversation | talk to Assist without the wake word (see Voice) |
 | `switch` Voice assistant | the microphone on or off (see Voice) |
+| `select` Wake word | Off (the button only), your own models, or ESPHome's Okay Nabu, Hey Jarvis, Hey Mycroft and Alexa (see Voice) |
 | Wi-Fi signal, SoC temperature, slow frames, app version, last touch | diagnostics |
 
 Availability is an MQTT will, so the device goes unavailable the moment the panel drops off.
@@ -601,7 +602,13 @@ agent (an LLM, or HA's own intents), and text-to-speech.
 It is a client of Assist, not an Assist satellite device: HA does not list the panel under
 Voice assistants, and there is no `assist_satellite` entity. The panel's own MQTT entities
 stand in for it: a **Voice** sensor with what it is doing, a **Start conversation** button,
-and a **Voice assistant** switch.
+a **Voice assistant** switch and a **Wake word** select.
+
+**The wake word** is picked on the device page. Out of the box the select has ESPHome's own
+models (Okay Nabu, Hey Jarvis, Hey Mycroft, Alexa: the ones the Home Assistant Voice
+Preview Edition uses, fetched from ESPHome's GitHub when picked), plus every model of your
+own you named in setup.json, and Off for the button only. A model you train yourself goes
+on HA as below.
 
 **1. The model on HA.** Put the trainer's two files, the `.tflite` and the `.json` next to
 it, in Home Assistant's `/config/www/wakewords/`, and check that
@@ -625,7 +632,9 @@ changed.
 | Key | Default | What |
 | --- | --- | --- |
 | `enabled` | `true` | the microphone; also the Voice assistant switch on the device page |
-| `wake_word` | none | the model's JSON; without one only the Start conversation button works |
+| `wake_word` | none | the model's JSON; without one only the Start conversation button works. The Wake word select changes it |
+| `wake_words` | none | more JSONs of your own for the select, e.g. `["/local/wakewords/hey_panel.json"]` |
+| `name` | `Assist` | the assistant's name at the top of the conversation screen, e.g. `Sammy AI` |
 | `pipeline` | HA's preferred | an Assist pipeline id (Developer tools, or `assist_pipeline/pipeline/list`) |
 | `status_entity` | none | an `input_select` with the options `idle`, `listening`, `thinking`, `responding` that the panel keeps up to date, for dashboards or other systems; skipped when HA has no such entity |
 | `cutoff` | the JSON's | the detection threshold, 0-1, for tuning |
@@ -640,8 +649,12 @@ from your desk:
 adb shell pm grant nl.mennovanhout.nspanel android.permission.RECORD_AUDIO
 ```
 
-**How a conversation goes.** The wake word wakes the screen and plays the chime; the panel
-streams until HA hears you stop (or 15 seconds pass), then shows `thinking` while HA works.
+**How a conversation goes.** The wake word wakes the screen, plays the chime, and the
+conversation screen fades in over everything: an orb in the colour of what it is doing
+(cyan listening, magenta thinking, amber answering), what it heard you say, and the answer
+as text. It stays a few seconds after the answer so you can read it; a tap anywhere ends the
+conversation at once. The panel streams until HA hears you stop (or 15 seconds pass), then
+shows `thinking` while HA works.
 While the answer plays, the wake word is off, so the panel does not wake itself with its own
 voice. When the agent asks something back, the panel listens again without a wake word, in
 the same conversation. A wake word within five minutes of the last answer continues that

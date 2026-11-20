@@ -41,6 +41,7 @@ class PanelBridge {
     this.onInstall,
     this.onSetting,
     this.onVoiceStart,
+    this.wakeWords,
   });
 
   final MqttClient mqtt;
@@ -61,6 +62,9 @@ class PanelBridge {
 
   /// The "Start conversation" button: talk without the wake word.
   final VoidCallback? onVoiceStart;
+
+  /// The wake word select's options, asked at every announcement.
+  final List<String> Function()? wakeWords;
 
   /// A panel setting changed from HA's device page: the object name and the
   /// raw payload. `settings_reset` is the button.
@@ -83,6 +87,7 @@ class PanelBridge {
     'return_after',
     'popup_timeout',
     'voice_enabled',
+    'wake_word',
   ];
 
   /// What the voice sensor can say; `off` is no microphone.
@@ -233,6 +238,12 @@ class PanelBridge {
       'switch/$deviceId/voice_enabled': e('voice_enabled', {
         'name': 'Voice assistant',
         'icon': 'mdi:microphone',
+        ...conf,
+      }, command: true),
+      'select/$deviceId/wake_word': e('wake_word', {
+        'name': 'Wake word',
+        'options': wakeWords?.call() ?? const ['Off'],
+        'icon': 'mdi:account-voice',
         ...conf,
       }, command: true),
       'sensor/$deviceId/rssi': e('rssi', {

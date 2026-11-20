@@ -70,6 +70,7 @@ void main() {
         played.add('answer $ref');
         await answer?.future;
       },
+      stopPlaying: () async => played.add('stop'),
       vadTimeout: vadTimeout,
     );
     a.state.addListener(() => seen.add(a.state.value));
@@ -336,5 +337,40 @@ void main() {
     expect(va.state.value, VoiceState.off);
     await hear();
     expect(ha.runs, isEmpty);
+  });
+
+  test('what was heard and answered, for the overlay', () async {
+    ha.vadAfterFrames = 1;
+    await va.enable();
+    await hear();
+    expect(va.heard.value, '');
+    await talk(1);
+    await pumpEventQueue();
+    expect(va.heard.value, 'what time is it');
+    expect(va.reply.value, 'It is noon');
+    expect(va.failed.value, isFalse);
+
+    // the next conversation starts clean, and a failure is marked
+    ha.pipelineError = 'intent-failed';
+    await hear();
+    expect(va.heard.value, '');
+    expect(va.reply.value, '');
+    await talk(1);
+    await pumpEventQueue();
+    expect(va.failed.value, isTrue);
+  });
+
+  test('cancel: the run is released, the answer stops, back to idle', () async {
+    await va.enable();
+    await hear();
+    await talk(1);
+    await va.cancel();
+    await pumpEventQueue();
+    expect(va.state.value, VoiceState.idle);
+    expect(io.log.last, 'stream false');
+    expect(played.last, 'stop');
+    expect(ha.sent.where((m) => m['type'] == 'unsubscribe_events'), hasLength(1));
+    await talk(1);
+    expect(ha.binary.length, 1, reason: 'no audio after the cancel');
   });
 }
