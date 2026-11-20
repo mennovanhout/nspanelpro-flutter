@@ -1,6 +1,8 @@
 package nl.mennovanhout.nspanel_app
 
+import android.Manifest
 import android.content.BroadcastReceiver
+import android.content.pm.PackageManager
 import android.app.ActivityManager
 import android.content.Intent
 import android.content.IntentFilter
@@ -28,6 +30,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import nl.mennovanhout.nspanel_app.voice.VoiceEngine
 
 class MainActivity : FlutterActivity() {
     private lateinit var touchGuard: WakeTouchGuard
@@ -167,6 +170,33 @@ class MainActivity : FlutterActivity() {
     // keeps feeding the proximity sensor and the MQTT socket in the dark.
     private var cpuLock: PowerManager.WakeLock? = null
 
+    // Voice: the microphone and the wake word (voice/VoiceEngine.kt). Dart
+    // owns the conversation; this side only listens and forwards audio.
+    private var voiceEvents: EventChannel.EventSink? = null
+    private var voice: VoiceEngine? = null
+    private var voicePending: (() -> Unit)? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun emitVoice(event: Map<String, Any?>) {
+        mainHandler.post { voiceEvents?.success(event) }
+    }
+
+    private fun voiceEngine() = voice ?: VoiceEngine(
+        onWake = { emitVoice(mapOf("type" to "wake")) },
+        onAudio = { pcm -> emitVoice(mapOf("type" to "audio", "data" to pcm)) },
+        onError = { msg -> emitVoice(mapOf("type" to "error", "message" to msg)) },
+        onPeak = { p -> emitVoice(mapOf("type" to "peak", "value" to p.toDouble())) },
+    ).also { voice = it }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != MIC_REQUEST) return
+        val run = voicePending
+        voicePending = null
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) run?.invoke()
+        else emitVoice(mapOf("type" to "error", "message" to "RECORD_AUDIO denied"))
+    }
+
     private fun loadTick() {
         if (pool != null) return
         val attrs = AudioAttributes.Builder()
@@ -248,6 +278,39 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        EventChannel(messenger, "nl.mennovanhout.nspanel/voiceEvents").setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink) { voiceEvents = events }
+                override fun onCancel(arguments: Any?) { voiceEvents = null }
+            })
+        MethodChannel(messenger, "nl.mennovanhout.nspanel/voice").setMethodCallHandler { call, result ->
+            when (call.method) {
+                // {model: path or null, cutoff, window}. Asks for the
+                // microphone once if it has to; the start follows the grant.
+                "start" -> {
+                    val model = call.argument<String>("model")
+                    val cutoff = (call.argument<Number>("cutoff") ?: 0.97).toFloat()
+                    val window = (call.argument<Number>("window") ?: 5).toInt()
+                    val go = { voiceEngine().start(model, cutoff, window) }
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        go()
+                        result.success(true)
+                    } else {
+                        // on a wall panel: tap Allow once, or
+                        //   adb shell pm grant nl.mennovanhout.nspanel android.permission.RECORD_AUDIO
+                        voicePending = go
+                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
+                        result.success(false)
+                    }
+                }
+                "stop" -> { voice?.stop(); result.success(null) }
+                "stream" -> { voice?.streaming = call.arguments == true; result.success(null) }
+                "wake" -> { voice?.wakeEnabled = call.arguments == true; result.success(null) }
+                "quiet" -> { voice?.quiet(); result.success(null) }
+                else -> result.notImplemented()
+            }
+        }
+
         val sensors = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val proximity = sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY)
         val light = sensors.getDefaultSensor(Sensor.TYPE_LIGHT)
@@ -391,6 +454,13 @@ class MainActivity : FlutterActivity() {
         val sensors = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         proximityListener?.let { sensors.unregisterListener(it) }
         lightListener?.let { sensors.unregisterListener(it) }
+        voice?.stop()
+        voice = null
+        voiceEvents = null
         super.onDestroy()
+    }
+
+    companion object {
+        private const val MIC_REQUEST = 4201
     }
 }

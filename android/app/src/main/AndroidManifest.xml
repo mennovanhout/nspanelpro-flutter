@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.REORDER_TASKS"/>
     <!-- touch feedback -->
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <!-- voice: the wake word listens on the panel; audio leaves it only after
+         the wake word, to Home Assistant -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
         android:label="NSPanel"
         android:usesCleartextTraffic="true"

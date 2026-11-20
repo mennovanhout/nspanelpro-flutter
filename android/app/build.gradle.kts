@@ -41,6 +41,17 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // voice: the wake word's feature extractor, android/app/src/main/cpp
+        externalNativeBuild {
+            cmake { arguments += listOf("-DANDROID_STL=c++_static") }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     signingConfigs {
@@ -71,4 +82,8 @@ flutter {
     source = "../.."
 }
 
- dependencies { testImplementation("junit:junit:4.13.2") }
+dependencies {
+    // voice: runs the microWakeWord model (LiteRT is TensorFlow Lite's new name)
+    implementation("com.google.ai.edge.litert:litert:1.4.1")
+    testImplementation("junit:junit:4.13.2")
+}
