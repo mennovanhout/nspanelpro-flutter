@@ -171,7 +171,11 @@ void main() {
         'wake true',
         'quiet',
       ]);
-      expect(played, ['sound:notify', 'answer /api/tts_proxy/x.mp3']);
+      expect(played, [
+      'sound:listen',
+      'sound:heard',
+      'answer /api/tts_proxy/x.mp3',
+    ]);
       expect(reported(), [
         'idle',
         'listening',
@@ -232,7 +236,7 @@ void main() {
     await hear();
     await talk(1);
     await pumpEventQueue();
-    expect(played, ['sound:notify', 'sound:error']);
+    expect(played, ['sound:listen', 'sound:heard', 'sound:oops']);
     expect(io.log, isNot(contains('wake false')));
     expect(seen.last, VoiceState.idle);
   });
@@ -257,7 +261,7 @@ void main() {
       await talk(1);
       await pumpEventQueue();
       expect(va.state.value, VoiceState.idle);
-      expect(played.where((p) => p == 'sound:error'), isEmpty);
+      expect(played.where((p) => p == 'sound:oops'), isEmpty);
       expect(seen, [
         VoiceState.idle,
         VoiceState.listening,
@@ -283,7 +287,7 @@ void main() {
     await talk(1);
     await pumpEventQueue();
     expect(va.state.value, VoiceState.idle);
-    expect(played, ['sound:notify']);
+    expect(played, ['sound:listen', 'sound:heard']);
   });
 
   test('the button starts a conversation without the wake word', () async {

@@ -82,4 +82,23 @@ void main() {
       expect(Settings.fromSetup({'voice': {}}, null), isNull);
     });
   });
+
+  test('the volume mix: defaults, setup.json, clamped to 0-100', () {
+    final none = Settings(url: 'u', token: 't');
+    expect(none.notificationVolume, 100);
+    expect(none.speechVolume, 100);
+    expect(none.assistantVolume, 70, reason: 'the plings sit under speech');
+
+    final s = Settings.fromSetup({
+      'volumes': {'notifications': 40, 'speech': 150, 'assistant': -3},
+    }, none)!;
+    expect(s.notificationVolume, 40);
+    expect(s.speechVolume, 100);
+    expect(s.assistantVolume, 0);
+    expect(
+      Settings.fromSetup({'name': 'x'}, s)!.notificationVolume,
+      40,
+      reason: 'a partial file keeps the mix',
+    );
+  });
 }

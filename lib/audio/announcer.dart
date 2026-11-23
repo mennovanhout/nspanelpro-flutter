@@ -9,6 +9,10 @@ import '../config/settings.dart';
 import '../ha/connection.dart';
 import 'sounds.dart';
 
+/// What is playing, for the mix: each has its own volume, in percent of the
+/// speaker's.
+enum SoundKind { notification, speech, assistant }
+
 /// The speaker. Plays a URL, or speaks text by asking Home Assistant's own
 /// TTS engine for the audio - so the voice is whatever you configured in HA,
 /// and nothing is synthesised on a 2018 SoC.
@@ -25,8 +29,11 @@ class Announcer {
   ///   media-source://...      a file from HA's media browser, resolved via HA
   ///   /local/x.mp3            a path on HA
   ///   https://...             any URL
-  Future<void> play(String ref) async {
-    if (!await _load(ref)) return;
+  Future<void> play(
+    String ref, {
+    SoundKind kind = SoundKind.notification,
+  }) async {
+    if (!await _load(ref, kind)) return;
     try {
       await _player.play();
     } catch (e) {
@@ -39,9 +46,10 @@ class Announcer {
   /// finish before it listens for the wake word again.
   Future<void> playAndWait(
     String ref, {
+    SoundKind kind = SoundKind.speech,
     Duration cap = const Duration(seconds: 60),
   }) async {
-    if (!await _load(ref)) return;
+    if (!await _load(ref, kind)) return;
     // loaded, so the state is ready now; idle again means stopped
     final done = _player.processingStateStream.firstWhere(
       (s) => s == ProcessingState.completed || s == ProcessingState.idle,
@@ -61,8 +69,19 @@ class Announcer {
     }
   }
 
-  /// Points the player at [ref]; false (and a log line) when it cannot.
-  Future<bool> _load(String ref) async {
+  /// The player's gain for [kind]: the mix from the settings, on top of the
+  /// speaker volume.
+  double gain(SoundKind kind) =>
+      switch (kind) {
+        SoundKind.notification => settings.notificationVolume,
+        SoundKind.speech => settings.speechVolume,
+        SoundKind.assistant => settings.assistantVolume,
+      } /
+      100;
+
+  /// Points the player at [ref] at [kind]'s volume; false (and a log line)
+  /// when it cannot.
+  Future<bool> _load(String ref, SoundKind kind) async {
     try {
       if (ref.startsWith('sound:')) {
         final name = ref.substring(6).trim().toLowerCase();
@@ -79,6 +98,7 @@ class Announcer {
         }
         await _player.setUrl(settings.resolve(url));
       }
+      await _player.setVolume(gain(kind));
       return true;
     } catch (e) {
       debugPrint('play failed for $ref: $e');
@@ -88,7 +108,7 @@ class Announcer {
 
   Future<void> say(String text) async {
     final url = await _ttsUrl(text);
-    if (url != null) await play(url);
+    if (url != null) await play(url, kind: SoundKind.speech);
   }
 
   Future<void> stop() => _player.stop();

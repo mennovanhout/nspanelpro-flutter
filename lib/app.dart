@@ -340,7 +340,7 @@ class _DashboardState extends State<Dashboard> {
       states: _states,
       settings: widget.settings,
       io: ChannelVoiceIo(),
-      play: _announcer.play,
+      play: (ref) => _announcer.play(ref, kind: SoundKind.assistant),
       playAndWait: _announcer.playAndWait,
       stopPlaying: _announcer.stop,
     )..state.addListener(_voiceChanged);
@@ -529,6 +529,9 @@ class _DashboardState extends State<Dashboard> {
     b.setting('popup_timeout', st.popupTimeout.toString());
     b.setting('voice_enabled', st.voiceEnabled ? 'ON' : 'OFF');
     b.setting('wake_word', wakeWordLabel(st));
+    b.setting('notification_volume', st.notificationVolume.toString());
+    b.setting('speech_volume', st.speechVolume.toString());
+    b.setting('assistant_volume', st.assistantVolume.toString());
   }
 
   // ---- voice -----------------------------------------------------------------
@@ -653,6 +656,12 @@ class _DashboardState extends State<Dashboard> {
           widget.display.voice.value = null;
           unawaited(_voice.disable());
         }
+      case 'notification_volume' when n != null:
+        st.volumes = {...?st.volumes, 'notifications': n.round()};
+      case 'speech_volume' when n != null:
+        st.volumes = {...?st.volumes, 'speech': n.round()};
+      case 'assistant_volume' when n != null:
+        st.volumes = {...?st.volumes, 'assistant': n.round()};
       case 'wake_word':
         final voice = voiceWithWakeWord(st, value);
         if (voice == null) return;

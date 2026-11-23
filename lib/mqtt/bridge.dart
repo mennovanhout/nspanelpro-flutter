@@ -88,6 +88,9 @@ class PanelBridge {
     'popup_timeout',
     'voice_enabled',
     'wake_word',
+    'notification_volume',
+    'speech_volume',
+    'assistant_volume',
   ];
 
   /// What the voice sensor can say; `off` is no microphone.
@@ -202,6 +205,37 @@ class PanelBridge {
         'mode': 'slider',
         'icon': 'mdi:volume-high',
         'unit_of_measurement': '%',
+      }, command: true),
+      // the mix on top of Volume: what each kind of sound gets of it
+      'number/$deviceId/notification_volume': e('notification_volume', {
+        'name': 'Notification volume',
+        'min': 0,
+        'max': 100,
+        'step': 1,
+        'mode': 'slider',
+        'icon': 'mdi:bell-ring',
+        'unit_of_measurement': '%',
+        ...conf,
+      }, command: true),
+      'number/$deviceId/speech_volume': e('speech_volume', {
+        'name': 'Speech volume',
+        'min': 0,
+        'max': 100,
+        'step': 1,
+        'mode': 'slider',
+        'icon': 'mdi:account-voice',
+        'unit_of_measurement': '%',
+        ...conf,
+      }, command: true),
+      'number/$deviceId/assistant_volume': e('assistant_volume', {
+        'name': 'Assistant sounds volume',
+        'min': 0,
+        'max': 100,
+        'step': 1,
+        'mode': 'slider',
+        'icon': 'mdi:music-note',
+        'unit_of_measurement': '%',
+        ...conf,
       }, command: true),
       'notify/$deviceId/announce': {
         'name': 'Announce',

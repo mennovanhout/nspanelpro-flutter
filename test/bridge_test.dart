@@ -213,6 +213,7 @@ void main() {
     broker.deliver('nspanel/abc123/stop/set', 'PRESS');
     broker.deliver('nspanel/abc123/voice_start/set', 'PRESS');
     broker.deliver('nspanel/abc123/voice_enabled/set', 'OFF');
+    broker.deliver('nspanel/abc123/speech_volume/set', '55');
     await pumpEventQueue();
     expect(commands, [
       'brightness 128',
@@ -227,6 +228,7 @@ void main() {
       'stop',
       'voice start',
       'setting voice_enabled OFF',
+      'setting speech_volume 55',
     ]);
   });
 
@@ -246,6 +248,15 @@ void main() {
       configs['button/abc123/voice_start']!['command_topic'],
       'nspanel/abc123/voice_start/set',
     );
+    for (final o in [
+      'notification_volume',
+      'speech_volume',
+      'assistant_volume',
+    ]) {
+      final n = configs['number/abc123/$o']!;
+      expect(n['unit_of_measurement'], '%', reason: o);
+      expect(n['max'], 100, reason: o);
+    }
     final sw = configs['switch/abc123/voice_enabled']!;
     expect(sw['state_topic'], isNot(sensor['state_topic']));
     expect(sw['entity_category'], 'config');

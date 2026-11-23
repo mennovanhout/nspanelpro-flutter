@@ -147,7 +147,7 @@ class VoiceAssistant {
     reply.value = '';
     failed.value = false;
     _set(VoiceState.listening);
-    if (settings.voiceSounds) unawaited(play('sound:notify'));
+    if (settings.voiceSounds) unawaited(play('sound:listen'));
     final at = _conversationAt;
     final conversation = at != null && _now().difference(at) < conversationTtl
         ? _conversation
@@ -171,7 +171,7 @@ class VoiceAssistant {
     } catch (e) {
       debugPrint('voice: the pipeline refused to start: $e');
       failed.value = true;
-      if (settings.voiceSounds) unawaited(play('sound:error'));
+      if (settings.voiceSounds) unawaited(play('sound:oops'));
       _finish(r);
     }
   }
@@ -216,7 +216,7 @@ class VoiceAssistant {
         // silence after "anything else?" is an answer, not a failure
         final expected = r.followUp && code == 'stt-no-text-recognized';
         if (!expected) failed.value = true;
-        if (settings.voiceSounds && !expected) unawaited(play('sound:error'));
+        if (settings.voiceSounds && !expected) unawaited(play('sound:oops'));
         _finish(r);
       case 'run-end':
         if (!r.speaking) _finish(r);
@@ -231,6 +231,7 @@ class VoiceAssistant {
     r.vad?.cancel();
     unawaited(io.stream(false));
     conn.sendBinary(r.handler!, const []);
+    if (settings.voiceSounds) unawaited(play('sound:heard'));
     _set(VoiceState.thinking);
   }
 

@@ -391,7 +391,7 @@ computer too; it has your token in it. A later file is a **partial** update — 
 it change — which is how you re-point a panel at a different dashboard, or adjust its
 screensaver, from your desk without re-entering the token. The full set of keys is `url`,
 `token`, `dashboard`, `name`, `mqtt`, `tts_engine`, `screensaver`, `feedback`, `brightness`,
-`text_size`, `language`, `return_after`, `popup_timeout` and `voice`.
+`text_size`, `language`, `return_after`, `popup_timeout`, `voice` and `volumes`.
 
 ### Touch feedback
 
@@ -468,6 +468,7 @@ Give the app your MQTT broker and it registers itself through MQTT discovery: on
 | `number` Page | which page is showing; set it to turn the page |
 | `number` Screen brightness | 0–255 |
 | `number` Volume | speaker, 0–100 |
+| `number` Notification volume, Speech volume, Assistant sounds volume | the mix on top of Volume, in percent of it: sounds and audio files (notify, the alarm card), spoken words (announcements and the assistant's answers), and the assistant's own sounds |
 | `notify` Announce | `notify.send_message`: text is spoken; a URL, an HA path, a media-browser file or a built-in sound is played |
 | `update` App | the installed and latest version, release notes, and Install (see Updating) |
 | `number` Idle timeout, `switch` Sleep, `number` Sleep after, `number` Wake sensitivity | the screensaver's `after`, `sleep`, `sleep_after` and `proximity_delta`, changeable from HA (see Panel settings) |
@@ -549,8 +550,9 @@ actions:
 The same JSON can be published straight to `nspanel/<id>/say/set`.
 
 **The built-in sounds.** All synthesised (`tool/sounds.py`), so there is nothing to license
-and nothing to host; an unknown name is logged with this list. `alarm` and `ring` are the loud
-ones; `battery`, `goodnight` and `pop` are deliberately quiet.
+and nothing to host; an unknown name is logged with this list. Warm rather than clinical:
+mallet and slightly detuned voices, soft attacks, a little room. `alarm` and `ring` are the
+loud ones; `battery`, `goodnight`, `pop` and `heard` are deliberately quiet.
 
 | Sound | What it is |
 | --- | --- |
@@ -561,19 +563,22 @@ ones; `battery`, `goodnight` and `pop` are deliberately quiet.
 | `alert` | three beeps |
 | `warning` | two falling tones, twice: a door left open, a leak |
 | `alarm` | a siren, three seconds: smoke, intrusion |
-| `armed` | three rising beeps |
-| `disarmed` | three falling beeps |
+| `armed` | three rising notes |
+| `disarmed` | three falling notes |
 | `success` | a rising arpeggio: something completed |
-| `error` | two low buzzes: something failed |
+| `error` | two soft falling notes: something failed |
 | `knock` | three knocks on wood |
 | `ring` | a phone ringing |
 | `timer` | a kitchen timer |
 | `laundry` | a little tune: the washer is done |
 | `door_open` | a short slide up |
 | `door_close` | a short slide down |
-| `battery` | two quiet low beeps |
+| `battery` | two quiet low notes |
 | `morning` | a gentle rising phrase |
 | `goodnight` | a slow falling phrase, quiet |
+| `listen` | a warm rising pling: the assistant is listening |
+| `heard` | one soft low note: got it |
+| `oops` | a gentle falling pair: that did not work |
 
 **Screen brightness** needs the `WRITE_SETTINGS` permission, which Android grants only by a
 one-time toggle on the panel - or from your desk:
@@ -638,7 +643,7 @@ changed.
 | `pipeline` | HA's preferred | an Assist pipeline id (Developer tools, or `assist_pipeline/pipeline/list`) |
 | `status_entity` | none | an `input_select` with the options `idle`, `listening`, `thinking`, `responding` that the panel keeps up to date, for dashboards or other systems; skipped when HA has no such entity |
 | `cutoff` | the JSON's | the detection threshold, 0-1, for tuning |
-| `sounds` | `true` | a chime when it starts listening, a buzz when something failed |
+| `sounds` | `true` | the assistant's own sounds: `listen` when it starts listening, `heard` when you stopped talking, `oops` when something failed |
 
 No `voice` block, no microphone.
 
@@ -659,6 +664,15 @@ While the answer plays, the wake word is off, so the panel does not wake itself 
 voice. When the agent asks something back, the panel listens again without a wake word, in
 the same conversation. A wake word within five minutes of the last answer continues that
 conversation too.
+
+**Volumes.** Volume on the device page is the speaker; three more set the mix on top of
+it, so an answer can be louder than a doorbell, or the listening pling quieter than both:
+Notification volume (built-in sounds and audio files), Speech volume (announcements and
+the assistant's answers) and Assistant sounds volume (default 70%). Also in setup.json:
+
+```json
+{ "volumes": { "notifications": 100, "speech": 100, "assistant": 70 } }
+```
 
 **Tuning.** Once a minute the log has the highest probability the model reached
 (`adb logcat -s flutter | grep "wake word peak"`). Read it in silence, with the TV on, and

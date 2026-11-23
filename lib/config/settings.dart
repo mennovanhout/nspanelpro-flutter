@@ -23,6 +23,7 @@ class Settings {
     this.overrides,
     this.brightness,
     this.voice,
+    this.volumes,
     int textSize = 100,
     this.language = '',
     this.haLanguage = '',
@@ -77,6 +78,22 @@ class Settings {
   /// Voice: {enabled, wake_word, pipeline, status_entity, cutoff, sounds}.
   /// Null = no microphone at all. Also under `voice` in setup.json.
   Map<String, dynamic>? voice;
+
+  /// The mix, in percent of the speaker's volume: {notifications, speech,
+  /// assistant}. Also under `volumes` in setup.json.
+  Map<String, dynamic>? volumes;
+
+  int _volume(String key, int fallback) =>
+      ((volumes?[key] as num?)?.round() ?? fallback).clamp(0, 100);
+
+  /// Built-in sounds and audio files: the notify entity, the alarm card.
+  int get notificationVolume => _volume('notifications', 100);
+
+  /// Spoken words: announcements and the assistant's answers.
+  int get speechVolume => _volume('speech', 100);
+
+  /// The assistant's own sounds: the listening pling, "got it", the oops.
+  int get assistantVolume => _volume('assistant', 70);
 
   /// On when there is a voice block that does not say `enabled: false`.
   bool get voiceEnabled => voice != null && voice!['enabled'] != false;
@@ -182,6 +199,7 @@ class Settings {
   static const _kOverrides = 'overrides';
   static const _kBrightness = 'brightness';
   static const _kVoice = 'voice';
+  static const _kVolumes = 'volumes';
   static const _kTextSize = 'text_size';
   static const _kLanguage = 'language';
   static const _kHaLanguage = 'ha_language';
@@ -273,6 +291,11 @@ class Settings {
                 ? (j['voice'] as Map).cast<String, dynamic>()
                 : null)
           : current?.voice,
+      volumes: j.containsKey('volumes')
+          ? (j['volumes'] is Map
+                ? (j['volumes'] as Map).cast<String, dynamic>()
+                : null)
+          : current?.volumes,
       textSize: (j['text_size'] as num?)?.toInt() ?? current?.textSize ?? 100,
       language: j.containsKey('language')
           ? _languageSetting(j['language']?.toString())
@@ -305,6 +328,7 @@ class Settings {
       overrides: _map(p, _kOverrides),
       brightness: _map(p, _kBrightness),
       voice: _map(p, _kVoice),
+      volumes: _map(p, _kVolumes),
       textSize: p.getInt(_kTextSize) ?? 100,
       language: p.getString(_kLanguage) ?? '',
       haLanguage: p.getString(_kHaLanguage) ?? '',
@@ -332,6 +356,7 @@ class Settings {
       _kOverrides: overrides,
       _kBrightness: brightness,
       _kVoice: voice,
+      _kVolumes: volumes,
     };
     for (final e in maps.entries) {
       if (e.value == null) {
@@ -366,6 +391,7 @@ class Settings {
     await p.remove(_kOverrides);
     await p.remove(_kBrightness);
     await p.remove(_kVoice);
+    await p.remove(_kVolumes);
   }
 
   /// The dashboard's url_path, however it was typed. People paste what the
