@@ -27,7 +27,10 @@ typedef FrameFetch = Future<Uint8List?> Function(String entity, int width, int h
 ///
 /// `live: true` (native-only) opens HA's HLS stream with [video_player]
 /// instead - video and audio, still only while on screen. `muted` silences
-/// it. If the stream fails, the card falls back to stills.
+/// it. If the stream fails or does not start in time, the card falls back to
+/// stills and tries the stream again a little later, and at once on the next
+/// visit to its page: a doorbell must not stay on stills for good because HA
+/// restarted once.
 class CameraCard extends StatefulWidget {
   const CameraCard({super.key, required this.config, required this.env, this.fetch});
   final CardConfig config;
@@ -46,8 +49,7 @@ class _CameraCardState extends State<CameraCard> {
   CardConfig get c => widget.config;
   String get _entity => c.str('entity') ?? '';
 
-  /// Live HLS when asked for, and never in tests that inject [fetch].
-  bool get _live => widget.fetch == null && c.boolOr('live', false);
+  bool get _live => c.boolOr('live', false);
   bool get _muted => c.boolOr('muted', false);
 
   PageScope? _scope;
@@ -62,6 +64,12 @@ class _CameraCardState extends State<CameraCard> {
   VideoPlayerController? _player;
   bool _starting = false;
   bool _streamFailed = false;
+  int _liveFails = 0;
+  Timer? _retry;
+
+  /// How long HA gets to hand out a stream URL, and the player to start it.
+  static const _askTimeout = Duration(seconds: 15);
+  static const _startTimeout = Duration(seconds: 20);
 
   static final _http = HttpClient()..connectionTimeout = const Duration(seconds: 6);
 
@@ -90,7 +98,7 @@ class _CameraCardState extends State<CameraCard> {
     final entityChanged = oldWidget.config.str('entity') != _entity;
     if (liveChanged || entityChanged) {
       unawaited(_stopLive());
-      _streamFailed = false;
+      _resetLive();
       _sync();
     } else {
       _player?.setVolume(_muted ? 0 : 1);
@@ -101,6 +109,7 @@ class _CameraCardState extends State<CameraCard> {
   void dispose() {
     _changes?.removeListener(_sync);
     _next?.cancel();
+    _retry?.cancel();
     final p = _player;
     _player = null;
     p?.removeListener(_onPlayer);
@@ -124,18 +133,44 @@ class _CameraCardState extends State<CameraCard> {
       _next?.cancel();
       _next = null;
       unawaited(_stopLive());
+      // the next visit tries the stream again at once
+      _resetLive();
     }
+  }
+
+  void _resetLive() {
+    _retry?.cancel();
+    _retry = null;
+    _streamFailed = false;
+    _liveFails = 0;
+  }
+
+  /// Stills for now, the stream again later: 15 s, then 30, 60, at most 2 min.
+  void _liveFailed(Object why) {
+    debugPrint('camera: $_entity live failed, stills instead: $why');
+    _streamFailed = true;
+    _liveFails++;
+    unawaited(_stopLive());
+    if (!mounted || !_active) return;
+    _poll();
+    _retry?.cancel();
+    _retry = Timer(Duration(seconds: (15 << (_liveFails - 1).clamp(0, 3)).clamp(15, 120)), () {
+      _retry = null;
+      _streamFailed = false;
+      _sync();
+    });
   }
 
   Future<void> _startLive() async {
     if (!mounted || !_active || _entity.isEmpty || _starting) return;
     _starting = true;
+    VideoPlayerController? controller;
     try {
       final result = await widget.env.conn.send({
         'type': 'camera/stream',
         'entity_id': _entity,
         'format': 'hls',
-      });
+      }).timeout(_askTimeout);
       if (!mounted || !_active) return;
       final path = (result is Map ? result['url'] : null)?.toString();
       if (path == null || path.isEmpty) throw StateError('empty stream url');
@@ -143,24 +178,27 @@ class _CameraCardState extends State<CameraCard> {
       await _stopLive();
       if (!mounted || !_active) return;
 
-      final controller = VideoPlayerController.networkUrl(
+      controller = VideoPlayerController.networkUrl(
         Uri.parse(widget.env.settings.resolve(path)),
         httpHeaders: {
           HttpHeaders.authorizationHeader: 'Bearer ${widget.env.settings.token}',
         },
         videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
       );
-      await controller.initialize();
+      await controller.initialize().timeout(_startTimeout);
       if (!mounted || !_active) {
         await controller.dispose();
         return;
       }
+      // held from here on, so leaving the page during the steps below stops it
+      _player = controller;
+      controller.addListener(_onPlayer);
       await controller.setLooping(true);
       await controller.setVolume(_muted ? 0 : 1);
       await controller.play();
-      controller.addListener(_onPlayer);
-      _player = controller;
+      if (!identical(_player, controller)) return; // stopped meanwhile
       _fails = 0;
+      _liveFails = 0;
       if (!_logged) {
         _logged = true;
         debugPrint(
@@ -171,10 +209,15 @@ class _CameraCardState extends State<CameraCard> {
       }
       if (mounted) setState(() {});
     } catch (e) {
-      debugPrint('camera: $_entity live failed, stills instead: $e');
-      _streamFailed = true;
-      await _stopLive();
-      if (mounted && _active) _poll();
+      // a player that never became ours is not disposed by _stopLive
+      if (controller != null && !identical(_player, controller)) {
+        unawaited(controller.dispose().catchError((_) {}));
+      }
+      if (mounted && _active) {
+        _liveFailed(e);
+      } else {
+        unawaited(_stopLive());
+      }
     } finally {
       _starting = false;
     }
@@ -185,11 +228,7 @@ class _CameraCardState extends State<CameraCard> {
     if (p == null || !mounted) return;
     final v = p.value;
     if (v.hasError) {
-      debugPrint('camera: $_entity player error: ${v.errorDescription}');
-      _streamFailed = true;
-      unawaited(_stopLive().then((_) {
-        if (mounted && _active) _poll();
-      }));
+      _liveFailed('player error: ${v.errorDescription}');
       return;
     }
     if (_active && v.isInitialized && !v.isPlaying && !v.isBuffering) {
@@ -202,11 +241,12 @@ class _CameraCardState extends State<CameraCard> {
     _player = null;
     if (p == null) return;
     p.removeListener(_onPlayer);
+    // off the screen first, then let the player go
+    if (mounted) setState(() {});
     try {
       await p.pause();
     } catch (_) {}
     await p.dispose();
-    if (mounted) setState(() {});
   }
 
   Future<Uint8List?> _fromHa(String entity, int width, int height) async {
