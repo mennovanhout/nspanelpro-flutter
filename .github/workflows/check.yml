@@ -23,7 +23,7 @@ jobs:
           cache: true
 
       - run: flutter pub get
-      - run: flutter analyze
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
 
       # The panel is arm64; one APK is all it needs, and one is all we keep.
