@@ -611,6 +611,13 @@ Voice assistants, and there is no `assist_satellite` entity. The panel's own MQT
 stand in for it: a **Voice** sensor with what it is doing, a **Start conversation** button,
 a **Voice assistant** switch and a **Wake word** select.
 
+**Several devices, one answer.** When more than one device hears the wake word, only one
+answers. The panel tells HA which wake word woke it (the model JSON's `wake_word`, as is),
+and HA lets the first device through and refuses the rest for two seconds. This works with
+the other panels and with any ESPHome voice device that uses the same model. A panel that
+was too late shows nothing and plays nothing. Note that the first device is not
+necessarily the nearest one.
+
 **The wake word** is picked on the device page. Out of the box the select has ESPHome's own
 models (Okay Nabu, Hey Jarvis, Hey Mycroft, Alexa: the ones the Home Assistant Voice
 Preview Edition uses, fetched from ESPHome's GitHub when picked), plus every model of your

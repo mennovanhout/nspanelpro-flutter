@@ -172,10 +172,10 @@ void main() {
         'quiet',
       ]);
       expect(played, [
-      'sound:listen',
-      'sound:heard',
-      'answer /api/tts_proxy/x.mp3',
-    ]);
+        'sound:listen',
+        'sound:heard',
+        'answer /api/tts_proxy/x.mp3',
+      ]);
       expect(reported(), [
         'idle',
         'listening',
@@ -290,6 +290,88 @@ void main() {
     expect(played, ['sound:listen', 'sound:heard']);
   });
 
+  group('several devices hear the wake word', () {
+    const sammy = WakeWordModel(
+      path: '/m.tflite',
+      cutoff: 0.95,
+      window: 5,
+      name: 'hey sammy',
+    );
+
+    test('the run carries the phrase, verbatim, for HA to compare', () async {
+      ha.vadAfterFrames = 1;
+      ha.continueConversation = true;
+      await va.enable(model: sammy);
+      await hear();
+      expect(ha.runs.single['input'], {
+        'sample_rate': 16000,
+        'wake_word_phrase': 'hey sammy',
+      });
+      await talk(1);
+      await pumpEventQueue();
+      expect(
+        (ha.runs.last['input'] as Map).containsKey('wake_word_phrase'),
+        isFalse,
+        reason: 'a follow-up was not woken: nothing to deduplicate',
+      );
+    });
+
+    test('the button sends no phrase', () async {
+      await va.enable(model: sammy);
+      await va.start();
+      await pumpEventQueue();
+      expect(
+        (ha.runs.single['input'] as Map).containsKey('wake_word_phrase'),
+        isFalse,
+      );
+    });
+
+    test('a model without a name sends no phrase', () async {
+      await va.enable(
+        model: const WakeWordModel(path: '/m.tflite', cutoff: 0.9, window: 5),
+      );
+      await hear();
+      expect(ha.runs.single['input'], {'sample_rate': 16000});
+    });
+
+    test('another device was first: nothing seen, nothing heard', () async {
+      ha.claimedPhrase = 'hey sammy';
+      await va.enable(model: sammy);
+      await hear();
+      await pumpEventQueue();
+      expect(ha.runs, hasLength(1));
+      expect(seen, [VoiceState.idle], reason: 'never listening, no overlay');
+      expect(played, isEmpty, reason: 'no chime, no error sound');
+      expect(va.failed.value, isFalse);
+      expect(reported(), ['idle'], reason: 'sammy_status untouched');
+      expect(
+        io.log.last,
+        'stream false',
+        reason: 'the mic went back to the wake word',
+      );
+      expect(io.log, isNot(contains('wake false')));
+      expect(
+        ha.sent.where((m) => m['type'] == 'unsubscribe_events'),
+        hasLength(1),
+      );
+
+      // the next wake word is this panel's again
+      ha.claimedPhrase = null;
+      await hear();
+      expect(ha.runs, hasLength(2));
+      expect(va.state.value, VoiceState.listening);
+      expect(played, ['sound:listen']);
+    });
+
+    test('until HA accepts it, a second wake word is ignored', () async {
+      await va.enable(model: sammy);
+      io.emit(const WakeHeard());
+      io.emit(const WakeHeard());
+      await pumpEventQueue();
+      expect(ha.runs, hasLength(1));
+    });
+  });
+
   test('the button starts a conversation without the wake word', () async {
     await va.enable();
     await va.start();
@@ -373,7 +455,10 @@ void main() {
     expect(va.state.value, VoiceState.idle);
     expect(io.log.last, 'stream false');
     expect(played.last, 'stop');
-    expect(ha.sent.where((m) => m['type'] == 'unsubscribe_events'), hasLength(1));
+    expect(
+      ha.sent.where((m) => m['type'] == 'unsubscribe_events'),
+      hasLength(1),
+    );
     await talk(1);
     expect(ha.binary.length, 1, reason: 'no audio after the cancel');
   });

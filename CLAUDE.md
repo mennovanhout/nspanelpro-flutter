@@ -93,6 +93,12 @@ sounds, TTS through HA, self-update from GitHub Releases, start on boot.
   then `quiet()` after), or the panel wakes itself through its own speaker. Barge-in is out
   of scope. Dart owns the conversation (`lib/voice/assistant.dart`, one `assist_pipeline/run`
   from stt to tts over the existing socket, audio as binary frames with the handler byte).
+- **A wake-word run is invisible until HA accepts it.** It carries `wake_word_phrase` (the
+  model's `wake_word`, verbatim: HA's duplicate check compares the literal string across
+  devices, 2 s cooldown), and the state, chime and sammy_status wait for `stt-start`; a
+  `duplicate_wake_up_detected` error ends it silently. The mic does stream between
+  `run-start` and the verdict, since HA sends run-start first. Button and follow-up runs send
+  no phrase and show at once.
 - **The voice overlay is the one continuous animation** (`lib/ui/voice_overlay.dart`), and
   only while a conversation runs: the orb, the thinking sparks and the listening ring are
   each a cached layer (RepaintBoundary) that is only scaled, turned or faded, never

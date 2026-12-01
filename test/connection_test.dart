@@ -61,6 +61,10 @@ class FakeHa implements HaTransport {
 
   /// False: the answer has no speech, so no tts-end.
   bool speaks = true;
+
+  /// A wake word another device has just claimed: a run carrying this
+  /// `wake_word_phrase` is refused as HA does within its 2 s cooldown.
+  String? claimedPhrase;
   int? _runId;
   int _runFrames = 0;
 
@@ -140,6 +144,16 @@ class FakeHa implements HaTransport {
           'language': 'en',
           'runner_data': {'stt_binary_handler_id': 7, 'timeout': 300},
         });
+        final phrase = (msg['input'] as Map?)?['wake_word_phrase'];
+        if (phrase != null && phrase == claimedPhrase) {
+          _event('error', {
+            'code': 'duplicate_wake_up_detected',
+            'message': 'Duplicate wake-up detected for $phrase',
+          });
+          _event('run-end');
+          _runId = null;
+          return;
+        }
         _event('stt-start');
       case 'auth':
         _emit(

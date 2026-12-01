@@ -21,6 +21,12 @@ enum VoiceState { off, idle, listening, thinking, responding }
 /// and the panel plays the answer - with the wake word off meanwhile, so
 /// the panel does not wake itself. An answer that asks something back
 /// (`continue_conversation`) listens again without a wake word.
+///
+/// A run started by the wake word carries the model's phrase
+/// (`wake_word_phrase`), so when several devices hear it HA lets only the
+/// first one through (`duplicate_wake_up_detected` for the rest, within 2 s).
+/// Such a run stays out of sight until HA has accepted it (`stt-start`): a
+/// panel that loses shows nothing and plays nothing.
 class VoiceAssistant {
   VoiceAssistant({
     required this.conn,
@@ -76,12 +82,18 @@ class VoiceAssistant {
   String? _reported;
   bool _disposed = false;
 
+  /// The wake word as HA compares it across devices: the model's own
+  /// `wake_word`, verbatim, so every device with that model sends the same.
+  String? _phrase;
+
   bool get enabled => state.value != VoiceState.off;
 
   /// Starts the microphone; [model] null means no wake word, only [start].
   Future<void> enable({WakeWordModel? model}) async {
     if (_disposed) return;
     _events ??= io.events.listen(_onIo);
+    final name = model?.name?.trim();
+    _phrase = name == null || name.isEmpty ? null : name;
     final granted = await io.start(
       model: model?.path,
       cutoff: model?.cutoff ?? 0.97,
@@ -103,13 +115,16 @@ class VoiceAssistant {
   }
 
   /// A conversation without the wake word: a button on HA's device page.
-  Future<void> start() async {
-    if (state.value != VoiceState.idle) return; // off, or already talking
+  Future<void> start() => _start(wake: false);
+
+  Future<void> _start({required bool wake}) async {
+    // off, already talking, or a wake word HA has not accepted yet
+    if (state.value != VoiceState.idle || _run != null) return;
     if (!conn.isOnline) {
       debugPrint('voice: not connected to Home Assistant');
       return;
     }
-    await _begin(followUp: false);
+    await _begin(followUp: false, phrase: wake ? _phrase : null);
   }
 
   /// Ends the conversation now: the overlay's tap. HA's run is released,
@@ -141,13 +156,14 @@ class VoiceAssistant {
 
   // ---- the run ---------------------------------------------------------------
 
-  Future<void> _begin({required bool followUp}) async {
-    final r = _run = _Run(followUp: followUp);
+  /// [phrase]: the wake word that started it, for HA's duplicate check; the
+  /// run then waits for HA's `stt-start` before it shows itself.
+  Future<void> _begin({required bool followUp, String? phrase}) async {
+    final r = _run = _Run(followUp: followUp, pending: phrase != null);
     heard.value = '';
     reply.value = '';
     failed.value = false;
-    _set(VoiceState.listening);
-    if (settings.voiceSounds) unawaited(play('sound:listen'));
+    if (!r.pending) _listening(r);
     final at = _conversationAt;
     final conversation = at != null && _now().difference(at) < conversationTtl
         ? _conversation
@@ -157,7 +173,7 @@ class VoiceAssistant {
         'type': 'assist_pipeline/run',
         'start_stage': 'stt',
         'end_stage': 'tts',
-        'input': {'sample_rate': 16000},
+        'input': {'sample_rate': 16000, 'wake_word_phrase': ?phrase},
         if (settings.voicePipeline.isNotEmpty)
           'pipeline': settings.voicePipeline,
         'conversation_id': ?conversation,
@@ -170,10 +186,18 @@ class VoiceAssistant {
       }
     } catch (e) {
       debugPrint('voice: the pipeline refused to start: $e');
+      if (r.pending) _listening(r); // so the failure is seen and heard
       failed.value = true;
       if (settings.voiceSounds) unawaited(play('sound:oops'));
       _finish(r);
     }
+  }
+
+  /// The run is HA's: the overlay, the sammy_status, the chime.
+  void _listening(_Run r) {
+    r.pending = false;
+    _set(VoiceState.listening);
+    if (settings.voiceSounds) unawaited(play('sound:listen'));
   }
 
   void _onEvent(_Run r, dynamic ev) {
@@ -190,6 +214,8 @@ class VoiceAssistant {
           debugPrint('voice: no end of speech after ${vadTimeout.inSeconds} s');
           _endSpeech(r);
         });
+      case 'stt-start':
+        if (r.pending) _listening(r);
       case 'stt-vad-end':
         _endSpeech(r);
       case 'stt-end':
@@ -204,14 +230,21 @@ class VoiceAssistant {
           _conversationAt = _now();
         }
         r.continues = out?['continue_conversation'] == true;
-        final speech = (((out?['response'] as Map?)?['speech'] as Map?)?['plain']
-            as Map?)?['speech'];
+        final speech =
+            (((out?['response'] as Map?)?['speech'] as Map?)?['plain']
+                as Map?)?['speech'];
         if (speech is String) reply.value = speech.trim();
       case 'tts-end':
         final url = (data['tts_output'] as Map?)?['url'];
         if (url is String && url.isNotEmpty) unawaited(_speak(r, url));
       case 'error':
         final code = data['code'];
+        if (code == 'duplicate_wake_up_detected') {
+          // another device heard it first and answers: not a failure here
+          debugPrint('voice: another device answers this one');
+          _finish(r);
+          return;
+        }
         debugPrint('voice: $code: ${data['message']}');
         // silence after "anything else?" is an answer, not a failure
         final expected = r.followUp && code == 'stt-no-text-recognized';
@@ -295,7 +328,7 @@ class VoiceAssistant {
     switch (e) {
       case WakeHeard():
         debugPrint('voice: wake word');
-        unawaited(start());
+        unawaited(_start(wake: true));
       case AudioChunk(:final pcm):
         final r = _run;
         if (r != null && r.streaming && !r.done) {
@@ -330,10 +363,14 @@ class VoiceAssistant {
 }
 
 class _Run {
-  _Run({required this.followUp});
+  _Run({required this.followUp, this.pending = false});
 
   /// Started by an answer that asked something back, not by a wake word.
   final bool followUp;
+
+  /// Started by the wake word and not yet accepted by HA (no `stt-start`):
+  /// another device may have heard it first.
+  bool pending;
   int? handler;
   bool streaming = false;
   bool speaking = false;
