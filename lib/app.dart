@@ -43,7 +43,7 @@ import 'voice/voice_channel.dart';
 
 /// Reported to Home Assistant as the device's sw_version. Keep in step with
 /// pubspec.yaml.
-const appVersion = '0.11.0';
+const appVersion = '0.11.1';
 
 class NsPanelApp extends StatefulWidget {
   const NsPanelApp({super.key});
