@@ -31,6 +31,10 @@ class FakeHa implements HaTransport {
   String? userLanguage;
   final bool userData;
   int? _userDataSub;
+  /// camera/stream: refused (unknown_command) while both are unset, the URL
+  /// when [streamUrl] is set, and never answered while [streamHangs].
+  String? streamUrl;
+  bool streamHangs = false;
   final _out = StreamController<String>();
   final calls = <String>[];
   final sent = <Map<String, dynamic>>[];
@@ -251,6 +255,15 @@ class FakeHa implements HaTransport {
           'result': null,
         });
         _emitUserLanguage();
+      case 'camera/stream' when streamHangs:
+        break;
+      case 'camera/stream' when streamUrl != null:
+        _emit({
+          'id': msg['id'],
+          'type': 'result',
+          'success': true,
+          'result': {'url': streamUrl},
+        });
       case 'lovelace/config':
         _emit({
           'id': msg['id'],
