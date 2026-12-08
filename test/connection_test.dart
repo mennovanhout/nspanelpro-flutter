@@ -35,6 +35,11 @@ class FakeHa implements HaTransport {
   /// when [streamUrl] is set, and never answered while [streamHangs].
   String? streamUrl;
   bool streamHangs = false;
+
+  /// render_template: what HA would make of a template. Null renders it as
+  /// written. [renderTemplateIds] are the live subscriptions, for [rerender].
+  String Function(String template)? renderTemplate;
+  final renderTemplateIds = <int, String>{};
   final _out = StreamController<String>();
   final calls = <String>[];
   final sent = <Map<String, dynamic>>[];
@@ -178,6 +183,7 @@ class FakeHa implements HaTransport {
         });
       case 'unsubscribe_events':
         _subs.remove(msg['subscription']);
+        renderTemplateIds.remove(msg['subscription']);
         _emit({
           'id': msg['id'],
           'type': 'result',
@@ -278,6 +284,16 @@ class FakeHa implements HaTransport {
           'success': true,
           'result': {'url': streamUrl},
         });
+      case 'render_template':
+        final id = msg['id'] as int;
+        final tpl = msg['template'] as String;
+        renderTemplateIds[id] = tpl;
+        _emit({'id': id, 'type': 'result', 'success': true, 'result': null});
+        _emit({
+          'id': id,
+          'type': 'event',
+          'event': {'result': renderTemplate?.call(tpl) ?? tpl, 'listeners': {}},
+        });
       case 'lovelace/config':
         _emit({
           'id': msg['id'],
@@ -303,6 +319,17 @@ class FakeHa implements HaTransport {
             'message': 'fake does not implement ${msg['type']}',
           },
         });
+    }
+  }
+
+  /// An entity a template reads changed: HA sends every rendering again.
+  void rerender() {
+    for (final e in renderTemplateIds.entries) {
+      _emit({
+        'id': e.key,
+        'type': 'event',
+        'event': {'result': renderTemplate?.call(e.value) ?? e.value, 'listeners': {}},
+      });
     }
   }
 
