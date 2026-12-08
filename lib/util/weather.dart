@@ -28,15 +28,38 @@ String conditionLabel(String state, [Strings t = Strings.en]) =>
   return (text: parts.join(' · '), wet: (prob ?? 0) >= 30 || (amount ?? 0) > 0);
 }
 
+/// When one forecast slot is over: an hour when the next one starts, a
+/// twice-daily slot after twelve hours, a day at midnight. Null for a slot
+/// with no datetime, which is never over - there is nothing to judge it by.
+DateTime? forecastEnd(dynamic f, String type) {
+  final m = f is Map ? f : const {};
+  final t = DateTime.tryParse(m['datetime']?.toString() ?? '')?.toLocal();
+  if (t == null) return null;
+  return switch (type) {
+    'hourly' => t.add(const Duration(hours: 1)),
+    'twice_daily' => t.add(const Duration(hours: 12)),
+    // the local constructor, so a 23- or 25-hour DST day still ends at midnight
+    _ => DateTime(t.year, t.month, t.day + 1),
+  };
+}
+
+/// The slots of [list] that are not over at [now], in their order.
+List<dynamic> upcomingForecast(List<dynamic> list, String type, DateTime now) =>
+    [
+      for (final f in list)
+        if (forecastEnd(f, type)?.isAfter(now) ?? true) f,
+    ];
+
 /// Home Assistant's own `weather-forecast` card, read as an nspanel weather
 /// card, so a dashboard that already has one renders on the panel without
 /// being rewritten. Its options map across where they mean the same thing;
-/// the rest (`show_current`, `theme`, `secondary_info_attribute`) have no
-/// counterpart and are ignored.
+/// the rest (`theme`, `secondary_info_attribute`) have no counterpart and are
+/// ignored.
 Map<String, dynamic> weatherConfigFromHa(Map<String, dynamic> c) => {
   'type': 'custom:nspanel-weather-card',
   'entity': c['entity'],
   if (c['name'] != null) 'title': c['name'],
+  'show_current': c['show_current'] is bool ? c['show_current'] : true,
   'show_forecast': c['show_forecast'] is bool ? c['show_forecast'] : true,
   'forecast_type': c['forecast_type'] ?? 'daily',
   'forecast_count': (c['forecast_slots'] as num?)?.toInt() ?? 5,

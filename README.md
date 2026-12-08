@@ -117,9 +117,16 @@ fallback needs the browser's session). A tap does nothing here, since there is n
 dialog to open.
 
 Home Assistant's own **weather forecast card** (`type: weather-forecast`) renders too, drawn
-as the nspanel weather card: `entity`, `name`, `show_forecast`, `forecast_type` and
-`forecast_slots` carry over, so a dashboard that already has one needs no rewrite. Add
-`show_precipitation: true` to either for the chance and amount of rain under each hour or day.
+as the nspanel weather card: `entity`, `name`, `show_current`, `show_forecast`,
+`forecast_type` and `forecast_slots` carry over, so a dashboard that already has one needs no
+rewrite. Add `show_precipitation: true` to either for the chance and amount of rain under
+each hour or day.
+
+The **weather card**'s forecast starts at the hour or day you are in: an hour is dropped when
+the next one begins and a day at midnight, also when Home Assistant has sent nothing new
+since, and the subscription is taken again after the panel reconnects. `show_current: false`
+leaves the title and the forecast alone, for when a sensor of your own shows the
+temperature; about `height: 160` is enough (180 with `show_precipitation`).
 
 **Markdown card** (`custom:nspanel-markdown-card`): text you write
 yourself, with Home Assistant templates in it. Home Assistant renders the template over the

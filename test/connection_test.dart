@@ -31,6 +31,7 @@ class FakeHa implements HaTransport {
   String? userLanguage;
   final bool userData;
   int? _userDataSub;
+
   /// camera/stream: refused (unknown_command) while both are unset, the URL
   /// when [streamUrl] is set, and never answered while [streamHangs].
   String? streamUrl;
@@ -40,11 +41,16 @@ class FakeHa implements HaTransport {
   /// written. [renderTemplateIds] are the live subscriptions, for [rerender].
   String Function(String template)? renderTemplate;
   final renderTemplateIds = <int, String>{};
+
   /// calendar/event/subscribe: refused (an older core) while null, else the
   /// events per calendar; [pushCalendar] sends them again, as HA does when a
   /// calendar changes. [calendarSubs] are the live subscriptions.
   Map<String, List<Map<String, dynamic>>>? calendarEvents;
   final calendarSubs = <int, String>{};
+
+  /// weather/subscribe_forecast: refused (an older core) while null, else
+  /// this list for any weather entity, sent once on subscribing.
+  List<Map<String, dynamic>>? forecast;
   final _out = StreamController<String>();
   final calls = <String>[];
   final sent = <Map<String, dynamic>>[];
@@ -286,6 +292,14 @@ class FakeHa implements HaTransport {
         calendarSubs[id] = msg['entity_id'] as String;
         _emit({'id': id, 'type': 'result', 'success': true, 'result': null});
         _emitCalendar(id);
+      case 'weather/subscribe_forecast' when forecast != null:
+        final id = msg['id'] as int;
+        _emit({'id': id, 'type': 'result', 'success': true, 'result': null});
+        _emit({
+          'id': id,
+          'type': 'event',
+          'event': {'type': msg['forecast_type'], 'forecast': forecast},
+        });
       case 'camera/stream' when streamHangs:
         break;
       case 'camera/stream' when streamUrl != null:
@@ -303,7 +317,10 @@ class FakeHa implements HaTransport {
         _emit({
           'id': id,
           'type': 'event',
-          'event': {'result': renderTemplate?.call(tpl) ?? tpl, 'listeners': {}},
+          'event': {
+            'result': renderTemplate?.call(tpl) ?? tpl,
+            'listeners': {},
+          },
         });
       case 'lovelace/config':
         _emit({
@@ -339,7 +356,10 @@ class FakeHa implements HaTransport {
       _emit({
         'id': e.key,
         'type': 'event',
-        'event': {'result': renderTemplate?.call(e.value) ?? e.value, 'listeners': {}},
+        'event': {
+          'result': renderTemplate?.call(e.value) ?? e.value,
+          'listeners': {},
+        },
       });
     }
   }

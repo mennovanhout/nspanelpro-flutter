@@ -9,15 +9,24 @@ import 'package:nspanel_app/config/screensaver.dart';
 import 'package:nspanel_app/config/settings.dart';
 import 'package:nspanel_app/ha/connection.dart';
 import 'package:nspanel_app/ha/states.dart';
+import 'package:nspanel_app/ui/info_shell.dart';
 import 'package:nspanel_app/ui/saver_weather.dart';
 import 'package:nspanel_app/util/weather.dart';
 
 import 'connection_test.dart' show FakeHa, st;
 
+// the hour we are in, and the ones after it: the card drops hours that are over
+final _h0 = () {
+  final n = DateTime.now();
+  return DateTime(n.year, n.month, n.day, n.hour);
+}();
+String _at(int hours) =>
+    _h0.add(Duration(hours: hours)).toUtc().toIso8601String();
+
 // what Met.no sends through HA, entry for entry
 final _forecast = [
   {
-    'datetime': '2026-10-25T12:00:00+00:00',
+    'datetime': _at(0),
     'condition': 'cloudy',
     'temperature': 11.6,
     'templow': 9.0,
@@ -25,17 +34,13 @@ final _forecast = [
     'precipitation_probability': 4.6,
   },
   {
-    'datetime': '2026-10-25T13:00:00+00:00',
+    'datetime': _at(1),
     'condition': 'rainy',
     'temperature': 11.8,
     'precipitation': 1.24,
     'precipitation_probability': 80.1,
   },
-  {
-    'datetime': '2026-10-25T14:00:00+00:00',
-    'condition': 'cloudy',
-    'temperature': 12.0,
-  },
+  {'datetime': _at(2), 'condition': 'cloudy', 'temperature': 12.0},
 ];
 
 Future<PanelEnv> _env(FakeHa fake) async {
@@ -80,6 +85,38 @@ void main() {
     );
   });
 
+  // cards repo issue 17: a forecast taken hours ago still began with them
+  test('a slot is over when the next one starts; a day at midnight', () {
+    final at = DateTime(2026, 12, 8, 14, 30);
+    String iso(DateTime d) => d.toUtc().toIso8601String();
+    final hours = [
+      for (var h = 12; h <= 16; h++)
+        {'datetime': iso(DateTime(2026, 12, 8, h))},
+    ];
+    expect(upcomingForecast(hours, 'hourly', at).map((f) => f['datetime']), [
+      for (var h = 14; h <= 16; h++) iso(DateTime(2026, 12, 8, h)),
+    ], reason: '14:00 is the hour we are in');
+    final days = [
+      for (var d = 7; d <= 9; d++) {'datetime': iso(DateTime(2026, 12, d, 23))},
+    ];
+    expect(upcomingForecast(days, 'daily', at), days.sublist(1));
+    expect(
+      forecastEnd({'datetime': iso(DateTime(2026, 12, 8, 6))}, 'twice_daily'),
+      DateTime(2026, 12, 8, 18),
+    );
+    expect(
+      upcomingForecast(
+        [
+          {'condition': 'sunny'},
+        ],
+        'hourly',
+        at,
+      ),
+      hasLength(1),
+      reason: 'no datetime, nothing to judge it by',
+    );
+  });
+
   test("Home Assistant's own weather card maps onto ours", () {
     final c = weatherConfigFromHa({
       'type': 'weather-forecast',
@@ -94,7 +131,7 @@ void main() {
     expect(c['forecast_type'], 'hourly');
     expect(c['forecast_count'], 4);
     expect(c['show_forecast'], isTrue);
-    expect(c.containsKey('show_current'), isFalse);
+    expect(c['show_current'], isFalse, reason: 'the forecast alone, as in HA');
     expect(
       weatherConfigFromHa({'entity': 'weather.home'})['forecast_count'],
       5,
@@ -179,6 +216,145 @@ void main() {
     },
   );
 
+  testWidgets('hours that are over are left out, and the strip moves on', (
+    tester,
+  ) async {
+    final fake = FakeHa({
+      'weather.home': st('weather.home', 'cloudy', {
+        'friendly_name': 'Home',
+        'temperature': 30.0,
+        'temperature_unit': '°C',
+      }),
+    });
+    // an hour over two hours ago, one that ends in half a second, and two
+    // after it; temperatures that cannot pass for an hour label
+    final now = DateTime.now();
+    String slot(Duration from) => now.add(from).toUtc().toIso8601String();
+    fake.forecast = [
+      for (final (i, d) in [
+        const Duration(hours: -3),
+        const Duration(minutes: -59, seconds: -59, milliseconds: -500),
+        const Duration(hours: 1),
+        const Duration(hours: 2),
+      ].indexed)
+        {'datetime': slot(d), 'condition': 'sunny', 'temperature': 41.0 + i},
+    ];
+    final env = await _env(fake);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: buildCard({
+            'type': 'custom:nspanel-weather-card',
+            'entity': 'weather.home',
+            'forecast_type': 'hourly',
+            'height': 300,
+          }, env),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('41'), findsNothing, reason: 'three hours ago');
+    expect(find.text('42'), findsOneWidget);
+    expect(find.text('43'), findsOneWidget);
+
+    // nothing new from HA; the hour ends, and the card moves on by itself
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 800)),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('42'), findsNothing);
+    expect(find.text('43'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    unawaited(env.conn.dispose());
+  });
+
+  testWidgets('a reconnect takes the forecast subscription again', (
+    tester,
+  ) async {
+    final fake = FakeHa({
+      'weather.home': st('weather.home', 'cloudy', {'temperature': 10.0}),
+    })..forecast = [];
+    final env = await _env(fake);
+    int subs() => fake.sent
+        .where((m) => m['type'] == 'weather/subscribe_forecast')
+        .length;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: buildCard({
+            'type': 'custom:nspanel-weather-card',
+            'entity': 'weather.home',
+          }, env),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(subs(), 1);
+    env.conn.status.value = HaStatus.connecting;
+    env.conn.status.value = HaStatus.online;
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(subs(), 2, reason: 'the old one went with the socket');
+    await tester.pumpWidget(const SizedBox());
+    unawaited(env.conn.dispose());
+  });
+
+  // cards repo issue 19: a sensor of your own shows the temperature
+  testWidgets('show_current false leaves the title and the forecast', (
+    tester,
+  ) async {
+    final fake = FakeHa({
+      'weather.home': st('weather.home', 'cloudy', {
+        'friendly_name': 'Home',
+        'temperature': 30.0,
+        'temperature_unit': '°C',
+        'humidity': 64,
+        'forecast': _forecast,
+      }),
+    });
+    final env = await _env(fake);
+    Future<void> show(Map<String, dynamic> extra) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                buildCard({
+                  'type': 'custom:nspanel-weather-card',
+                  'entity': 'weather.home',
+                  'forecast_type': 'hourly',
+                  ...extra,
+                }, env),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.takeException(), isNull);
+    }
+
+    await show({'show_current': false, 'height': 160});
+    expect(find.byType(BigValue), findsNothing);
+    expect(find.textContaining('64%'), findsNothing);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('12'), findsWidgets, reason: 'the forecast');
+
+    // and HA's own card says the same thing the same way
+    await show({
+      'type': 'weather-forecast',
+      'show_current': false,
+      'height': 160,
+    });
+    expect(find.byType(BigValue), findsNothing);
+    expect(find.text('12'), findsWidgets);
+
+    await show({'height': 300}); // the test font is taller than Roboto
+    expect(find.byType(BigValue), findsOneWidget);
+    expect(find.textContaining('64%'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    unawaited(env.conn.dispose());
+  });
+
   // issue #16: style pro showed weekdays in hourly mode
   testWidgets('style pro labels an hourly forecast with the hour', (
     tester,
@@ -209,14 +385,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    String hourOf(Map f) => DateTime.parse(
-      f['datetime'] as String,
-    ).toLocal().hour.toString().padLeft(2, '0');
+    String hourOf(Map f) =>
+        DateTime.parse(f['datetime'] as String)
+            .toLocal()
+            .hour
+            .toString()
+            .padLeft(2, '0');
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    final day = days[DateTime.parse(
-          _forecast[0]['datetime'] as String,
-        ).toLocal().weekday -
-        1];
+    final day =
+        days[DateTime.parse(_forecast[0]['datetime'] as String)
+                .toLocal()
+                .weekday -
+            1];
 
     await show({
       'type': 'custom:nspanel-weather-card',

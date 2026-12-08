@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../config/dashboard.dart';
-import '../ha/connection.dart';
 import '../ha/states.dart';
 import '../util/fmt.dart';
 import '../util/icons.dart';
 import '../l10n/strings.dart';
 import 'env.dart';
-
+import 'forecast_feed.dart';
 
 /// A full-screen weather page: `style: pro` on the weather card, native only.
 ///
@@ -16,11 +15,7 @@ import 'env.dart';
 /// Rain.png, Snow.png, Thunder.png, Star.png). No artwork ships with the app. A
 /// picture is decoded at about the panel's size, whatever its own resolution.
 class WeatherProCard extends StatefulWidget {
-  const WeatherProCard({
-    super.key,
-    required this.config,
-    required this.env,
-  });
+  const WeatherProCard({super.key, required this.config, required this.env});
 
   final CardConfig config;
   final PanelEnv env;
@@ -29,61 +24,17 @@ class WeatherProCard extends StatefulWidget {
   State<WeatherProCard> createState() => _WeatherProCardState();
 }
 
-class _WeatherProCardState extends State<WeatherProCard> {
+class _WeatherProCardState extends State<WeatherProCard>
+    with ForecastFeed<WeatherProCard> {
   Strings get tr => L.of(context);
 
   CardConfig get c => widget.config;
   String get entity => c.str('entity') ?? '';
 
-  List<dynamic>? _forecast;
-  Future<void> Function()? _unsub;
-  bool _subscribing = false;
-
   @override
-  void initState() {
-    super.initState();
-    widget.env.conn.status.addListener(_maybeSubscribe);
-    _maybeSubscribe();
-  }
-
+  PanelEnv get forecastEnv => widget.env;
   @override
-  void dispose() {
-    widget.env.conn.status.removeListener(_maybeSubscribe);
-    _unsub?.call();
-    super.dispose();
-  }
-
-  Future<void> _maybeSubscribe() async {
-    if (!c.boolOr('show_forecast', true)) return;
-    if (_unsub != null || _subscribing) return;
-    if (widget.env.conn.status.value != HaStatus.online) {
-      return;
-    }
-
-    _subscribing = true;
-
-    try {
-      _unsub = await widget.env.conn.subscribe(
-        {
-          'type': 'weather/subscribe_forecast',
-          'forecast_type': c.str('forecast_type') ?? 'daily',
-          'entity_id': entity,
-        },
-        (ev) {
-          if (!mounted) return;
-
-          setState(() {
-            _forecast =
-                (ev as Map?)?['forecast'] as List? ?? const [];
-          });
-        },
-      );
-    } catch (_) {
-      // Older Home Assistant versions can fall back to the entity attribute.
-    } finally {
-      _subscribing = false;
-    }
-  }
+  CardConfig get forecastConfig => widget.config;
 
   String _condition(HaState? s) {
     return s?.state.toLowerCase() ?? '';
@@ -152,8 +103,8 @@ class _WeatherProCardState extends State<WeatherProCard> {
   };
 
   ImageProvider _imageProvider(String url, BuildContext context) {
-    final size = MediaQuery.sizeOf(context) *
-        MediaQuery.devicePixelRatioOf(context);
+    final size =
+        MediaQuery.sizeOf(context) * MediaQuery.devicePixelRatioOf(context);
 
     return ResizeImage(
       NetworkImage(url),
@@ -166,19 +117,6 @@ class _WeatherProCardState extends State<WeatherProCard> {
 
   String _conditionLabel(HaState? s) => tr.condition(_condition(s));
 
-  List<dynamic> _forecastList(HaState? s) {
-    if (!c.boolOr('show_forecast', true)) {
-      return const [];
-    }
-
-    final source =
-        _forecast ?? (s?.attributes['forecast'] as List?) ?? const [];
-
-    return source
-        .take(c.intOr('forecast_count', 4).clamp(1, 5))
-        .toList();
-  }
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<HaState?>(
@@ -187,17 +125,15 @@ class _WeatherProCardState extends State<WeatherProCard> {
         final broken = s == null || s.isBroken;
 
         final temperature = s?.numAttr('temperature');
-        final unit =
-            s?.attr<String>('temperature_unit') ?? '°';
+        final unit = s?.attr<String>('temperature_unit') ?? '°';
 
         final humidity = s?.numAttr('humidity');
         final wind = s?.numAttr('wind_speed');
-        final windUnit =
-            s?.attr<String>('wind_speed_unit') ?? '';
+        final windUnit = s?.attr<String>('wind_speed_unit') ?? '';
 
         final condition = _conditionLabel(s);
         final night = _night(s);
-        final forecast = _forecastList(s);
+        final forecast = forecastList(s);
         final background = _backgroundUrl(s);
 
         return Container(
@@ -205,8 +141,7 @@ class _WeatherProCardState extends State<WeatherProCard> {
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: Colors.black,
-            borderRadius:
-                BorderRadius.circular(c.numOr('radius', 0)),
+            borderRadius: BorderRadius.circular(c.numOr('radius', 0)),
           ),
           child: Stack(
             fit: StackFit.expand,
@@ -250,9 +185,7 @@ class _WeatherProCardState extends State<WeatherProCard> {
 
               if (broken)
                 const Positioned.fill(
-                  child: ColoredBox(
-                    color: Color(0x66000000),
-                  ),
+                  child: ColoredBox(color: Color(0x66000000)),
                 ),
 
               // ----------------------------------------------------------------
@@ -268,16 +201,12 @@ class _WeatherProCardState extends State<WeatherProCard> {
                       children: [
                         Expanded(
                           child: Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                c.titleOr(
-                                  friendlyName(s, entity),
-                                ),
+                                c.titleOr(friendlyName(s, entity)),
                                 maxLines: 1,
-                                overflow:
-                                    TextOverflow.ellipsis,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 24,
@@ -294,8 +223,7 @@ class _WeatherProCardState extends State<WeatherProCard> {
                               Text(
                                 condition,
                                 maxLines: 1,
-                                overflow:
-                                    TextOverflow.ellipsis,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: Color(0xE6FFFFFF),
                                   fontSize: 15,
@@ -315,17 +243,13 @@ class _WeatherProCardState extends State<WeatherProCard> {
                           Icon(
                             mdi(
                               c.str('icon') ??
-                                  weatherIcons[
-                                      s.state] ??
+                                  weatherIcons[s.state] ??
                                   'mdi:weather-cloudy',
                             ),
                             color: Colors.white,
                             size: 42,
                             shadows: const [
-                              Shadow(
-                                blurRadius: 6,
-                                color: Colors.black87,
-                              ),
+                              Shadow(blurRadius: 6, color: Colors.black87),
                             ],
                           ),
                       ],
@@ -335,8 +259,7 @@ class _WeatherProCardState extends State<WeatherProCard> {
 
                     // Temperature
                     Row(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
                           broken || temperature == null
@@ -349,21 +272,13 @@ class _WeatherProCardState extends State<WeatherProCard> {
                             fontWeight: FontWeight.w700,
                             letterSpacing: -3,
                             shadows: [
-                              Shadow(
-                                blurRadius: 8,
-                                color: Colors.black87,
-                              ),
+                              Shadow(blurRadius: 8, color: Colors.black87),
                             ],
                           ),
                         ),
-                        if (!broken &&
-                            temperature != null)
+                        if (!broken && temperature != null)
                           Padding(
-                            padding:
-                                const EdgeInsets.only(
-                              left: 5,
-                              bottom: 7,
-                            ),
+                            padding: const EdgeInsets.only(left: 5, bottom: 7),
                             child: Text(
                               unit,
                               style: const TextStyle(
@@ -371,10 +286,7 @@ class _WeatherProCardState extends State<WeatherProCard> {
                                 fontSize: 29,
                                 fontWeight: FontWeight.w600,
                                 shadows: [
-                                  Shadow(
-                                    blurRadius: 5,
-                                    color: Colors.black87,
-                                  ),
+                                  Shadow(blurRadius: 5, color: Colors.black87),
                                 ],
                               ),
                             ),
@@ -392,23 +304,17 @@ class _WeatherProCardState extends State<WeatherProCard> {
                               Icons.water_drop_outlined,
                               '${fmt(humidity, 0)} %',
                             ),
-                          if (humidity != null &&
-                              wind != null)
+                          if (humidity != null && wind != null)
                             const SizedBox(width: 18),
                           if (wind != null)
                             _info(
                               Icons.air,
-                              '${fmt(wind, 0)} $windUnit'
-                                  .trim(),
+                              '${fmt(wind, 0)} $windUnit'.trim(),
                             ),
-                          if (night)
-                            ...[
-                              const SizedBox(width: 18),
-                              _info(
-                                Icons.nightlight_round,
-                                tr.night,
-                              ),
-                            ],
+                          if (night) ...[
+                            const SizedBox(width: 18),
+                            _info(Icons.nightlight_round, tr.night),
+                          ],
                         ],
                       ),
 
@@ -419,18 +325,9 @@ class _WeatherProCardState extends State<WeatherProCard> {
                         height: 83,
                         child: Row(
                           children: [
-                            for (var i = 0;
-                                i < forecast.length;
-                                i++) ...[
-                              if (i > 0)
-                                const SizedBox(width: 8),
-                              Expanded(
-                                child:
-                                    _forecastDay(
-                                  forecast[i],
-                                  unit,
-                                ),
-                              ),
+                            for (var i = 0; i < forecast.length; i++) ...[
+                              if (i > 0) const SizedBox(width: 8),
+                              Expanded(child: _forecastDay(forecast[i], unit)),
                             ],
                           ],
                         ),
@@ -451,12 +348,7 @@ class _WeatherProCardState extends State<WeatherProCard> {
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1,
-                      shadows: [
-                        Shadow(
-                          blurRadius: 4,
-                          color: Colors.black,
-                        ),
-                      ],
+                      shadows: [Shadow(blurRadius: 4, color: Colors.black)],
                     ),
                   ),
                 ),
@@ -475,12 +367,7 @@ class _WeatherProCardState extends State<WeatherProCard> {
           icon,
           size: 18,
           color: Colors.white,
-          shadows: const [
-            Shadow(
-              blurRadius: 4,
-              color: Colors.black87,
-            ),
-          ],
+          shadows: const [Shadow(blurRadius: 4, color: Colors.black87)],
         ),
         const SizedBox(width: 5),
         Text(
@@ -489,12 +376,7 @@ class _WeatherProCardState extends State<WeatherProCard> {
             color: Colors.white,
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            shadows: [
-              Shadow(
-                blurRadius: 4,
-                color: Colors.black87,
-              ),
-            ],
+            shadows: [Shadow(blurRadius: 4, color: Colors.black87)],
           ),
         ),
       ],
@@ -504,12 +386,9 @@ class _WeatherProCardState extends State<WeatherProCard> {
   Widget _forecastDay(dynamic forecast, String unit) {
     final m = forecast is Map ? forecast : const {};
 
-    final when = DateTime.tryParse(
-      m['datetime']?.toString() ?? '',
-    )?.toLocal();
+    final when = DateTime.tryParse(m['datetime']?.toString() ?? '')?.toLocal();
 
-    final condition =
-        m['condition']?.toString() ?? 'cloudy';
+    final condition = m['condition']?.toString() ?? 'cloudy';
 
     final high = m['temperature'] as num?;
     final low = m['templow'] as num?;
@@ -518,21 +397,14 @@ class _WeatherProCardState extends State<WeatherProCard> {
     final hourly = c.str('forecast_type') == 'hourly';
     final label = when == null
         ? ''
-        : (hourly
-              ? when.hour.toString().padLeft(2, '0')
-              : tr.dayShort(when));
+        : (hourly ? when.hour.toString().padLeft(2, '0') : tr.dayShort(when));
 
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 5,
-        vertical: 7,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: .28),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: .18),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: .18)),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -547,10 +419,7 @@ class _WeatherProCardState extends State<WeatherProCard> {
           ),
           const SizedBox(height: 2),
           Icon(
-            mdi(
-              weatherIcons[condition] ??
-                  'mdi:weather-cloudy',
-            ),
+            mdi(weatherIcons[condition] ?? 'mdi:weather-cloudy'),
             size: 21,
             color: Colors.white,
           ),
