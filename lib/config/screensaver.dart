@@ -17,6 +17,7 @@ class ScreensaverConfig {
     this.clockPosition = 'wander',
     this.clockSize = 64,
     this.clockDate = true,
+    this.hour24 = true,
     this.moveSeconds = 60,
     this.frost = true,
     this.weather,
@@ -47,6 +48,9 @@ class ScreensaverConfig {
   /// it scale with it.
   final double clockSize;
   final bool clockDate;
+
+  /// `hour_24: false` draws 3:05 with a small pm, as the clock card does.
+  final bool hour24;
   final int moveSeconds;
 
   static const clockSpots = {
@@ -102,6 +106,7 @@ class ScreensaverConfig {
         .clamp(24, 160)
         .toDouble(),
     clockDate: m['clock_date'] is bool ? m['clock_date'] as bool : true,
+    hour24: m['hour_24'] is bool ? m['hour_24'] as bool : true,
     moveSeconds: (m['move_every'] as num?)?.toInt() ?? 60,
     frost: m['frost'] is bool ? m['frost'] as bool : true,
     weather: (m['weather']?.toString().startsWith('weather.') ?? false)
@@ -139,6 +144,7 @@ class ScreensaverConfig {
       clockPosition: clockPosition,
       clockSize: clockSize,
       clockDate: clockDate,
+      hour24: hour24,
       moveSeconds: moveSeconds,
       frost: frost,
       weather: weather,

@@ -158,8 +158,10 @@ class _ScreensaverState extends State<Screensaver> {
   @override
   Widget build(BuildContext context) {
     final cfg = widget.config;
-    final hh = _now.hour.toString().padLeft(2, '0');
     final mm = _now.minute.toString().padLeft(2, '0');
+    final hh = cfg.hour24
+        ? _now.hour.toString().padLeft(2, '0')
+        : (_now.hour % 12 == 0 ? 12 : _now.hour % 12).toString();
 
     return Listener(
       behavior: HitTestBehavior.opaque,
@@ -214,6 +216,9 @@ class _ScreensaverState extends State<Screensaver> {
               curve: Curves.easeInOutCubic,
               child: _FrostedClock(
                 time: cfg.clock ? '$hh:$mm' : null,
+                suffix: cfg.clock && !cfg.hour24
+                    ? (_now.hour < 12 ? 'am' : 'pm')
+                    : null,
                 date: cfg.clock && cfg.clockDate
                     ? L.of(context).longDate(_now)
                     : null,
@@ -234,9 +239,13 @@ class _FrostedClock extends StatelessWidget {
     required this.date,
     required this.frost,
     required this.size,
+    this.suffix,
     this.extra,
   });
   final String? time;
+
+  /// am / pm on a 12-hour clock, drawn smaller beside the digits.
+  final String? suffix;
   final String? date;
   final bool frost;
   final Widget? extra;
@@ -263,8 +272,22 @@ class _FrostedClock extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (time != null)
-            Text(
-              time!,
+            Text.rich(
+              TextSpan(
+                text: time!,
+                children: [
+                  if (suffix != null)
+                    TextSpan(
+                      text: ' $suffix',
+                      style: TextStyle(
+                        fontSize: size * .4,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0,
+                        color: Colors.white.withValues(alpha: .7),
+                      ),
+                    ),
+                ],
+              ),
               style: TextStyle(
                 color: Colors.white,
                 fontSize: size,

@@ -102,4 +102,23 @@ void clockTests() {
       await t.pumpWidget(const SizedBox());
     },
   );
+
+  // Issue 15 in the app repo: a 12-hour clock, as on the clock card.
+  testWidgets('hour_24: false draws 3:05 with a small am or pm', (t) async {
+    await t.pumpWidget(host({'clock_position': 'center', 'hour_24': false}));
+    await t.pump();
+    final time = t.widgetList<Text>(find.byType(Text)).first;
+    final plain = time.textSpan!.toPlainText();
+    expect(plain, matches(RegExp(r'^(1[0-2]|[1-9]):[0-5]\d (am|pm)$')));
+    final now = DateTime.now();
+    expect(plain.endsWith(now.hour < 12 ? 'am' : 'pm'), isTrue);
+    final suffix = (time.textSpan! as TextSpan).children!.single as TextSpan;
+    expect(suffix.style!.fontSize, 64 * .4);
+
+    await t.pumpWidget(host({'clock_position': 'center'}));
+    await t.pump();
+    final h24 = t.widgetList<Text>(find.byType(Text)).first.textSpan!.toPlainText();
+    expect(h24, matches(RegExp(r'^([01]\d|2[0-3]):[0-5]\d$')));
+    await t.pumpWidget(const SizedBox());
+  });
 }

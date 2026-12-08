@@ -60,6 +60,13 @@ void main() {
     );
     expect(s.clockSize, 96);
     expect(s.clockDate, isFalse);
+    expect(s.hour24, isTrue, reason: '24-hour unless asked, like the clock card');
+    expect(ScreensaverConfig.fromMap({'hour_24': false}).hour24, isFalse);
+    expect(
+      ScreensaverConfig.fromMap({'hour_24': false}).withOverrides({'after': 60}).hour24,
+      isFalse,
+      reason: 'the panel overrides keep it',
+    );
     expect(s.sleep, isTrue);
     expect(s.sleepAfterSeconds, 600);
     expect(ScreensaverConfig.fromMap({'sleep_after': -5}).sleepAfterSeconds, 0);
