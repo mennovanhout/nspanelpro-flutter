@@ -52,6 +52,8 @@ List<String> _everything(Strings t) => [
   t.mediaNothing, t.mediaPaused, t.mediaPlaying, t.mediaPrevious, t.mediaPause,
   t.mediaPlay, t.mediaNext, t.mediaStop,
   t.detected, t.clear, t.wet, t.dry, t.problem, t.ok, t.allClear,
+  t.calToday, t.calAllDay, t.calUntil('09:30'), t.calNothing,
+  t.shortDate(DateTime(2026, 12, 10)),
   t.tapAgain, t.run, t.cameraUnavailable, t.noPicture,
   for (final m in ['home', 'away', 'night', 'custom_bypass', 'vacation']) ...[
     t.alarmMode(m),
@@ -111,6 +113,9 @@ void main() {
     expect(Strings.nl.longDate(d), 'maandag 16 november');
     expect(Strings.de.longDate(d), 'Montag, 16. November');
     expect(Strings.nl.dayShort(d), 'ma');
+    expect(Strings.en.shortDate(d), 'Mon 16 Nov');
+    expect(Strings.nl.shortDate(d), 'ma 16 nov');
+    expect(Strings.de.shortDate(d), 'Mo, 16. Nov');
     expect(Strings.de.armIn('away'), 'Abwesend aktivieren');
     expect(Strings.en.armIn('away'), 'Arm away');
   });

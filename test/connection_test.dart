@@ -40,6 +40,11 @@ class FakeHa implements HaTransport {
   /// written. [renderTemplateIds] are the live subscriptions, for [rerender].
   String Function(String template)? renderTemplate;
   final renderTemplateIds = <int, String>{};
+  /// calendar/event/subscribe: refused (an older core) while null, else the
+  /// events per calendar; [pushCalendar] sends them again, as HA does when a
+  /// calendar changes. [calendarSubs] are the live subscriptions.
+  Map<String, List<Map<String, dynamic>>>? calendarEvents;
+  final calendarSubs = <int, String>{};
   final _out = StreamController<String>();
   final calls = <String>[];
   final sent = <Map<String, dynamic>>[];
@@ -184,6 +189,7 @@ class FakeHa implements HaTransport {
       case 'unsubscribe_events':
         _subs.remove(msg['subscription']);
         renderTemplateIds.remove(msg['subscription']);
+        calendarSubs.remove(msg['subscription']);
         _emit({
           'id': msg['id'],
           'type': 'result',
@@ -275,6 +281,11 @@ class FakeHa implements HaTransport {
           'result': null,
         });
         _emitUserLanguage();
+      case 'calendar/event/subscribe' when calendarEvents != null:
+        final id = msg['id'] as int;
+        calendarSubs[id] = msg['entity_id'] as String;
+        _emit({'id': id, 'type': 'result', 'success': true, 'result': null});
+        _emitCalendar(id);
       case 'camera/stream' when streamHangs:
         break;
       case 'camera/stream' when streamUrl != null:
@@ -330,6 +341,21 @@ class FakeHa implements HaTransport {
         'type': 'event',
         'event': {'result': renderTemplate?.call(e.value) ?? e.value, 'listeners': {}},
       });
+    }
+  }
+
+  void _emitCalendar(int id) {
+    _emit({
+      'id': id,
+      'type': 'event',
+      'event': {'events': calendarEvents?[calendarSubs[id]] ?? const []},
+    });
+  }
+
+  /// A calendar changed: HA sends its whole window again.
+  void pushCalendar(String entity) {
+    for (final e in calendarSubs.entries) {
+      if (e.value == entity) _emitCalendar(e.key);
     }
   }
 

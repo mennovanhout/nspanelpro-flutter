@@ -204,6 +204,24 @@ class Strings {
   String get ok => _t('OK', 'OK', 'OK');
   String get allClear => _t('All clear', 'Alles in orde', 'Alles in Ordnung');
 
+  // ---- calendar ------------------------------------------------------------
+
+  String get calToday => _t('Today', 'Vandaag', 'Heute');
+  String get calTomorrow => _t('Tomorrow', 'Morgen', 'Morgen');
+  String get calAllDay => _t('All day', 'Hele dag', 'Ganztägig');
+  String calUntil(String time) => _t('until $time', 'tot $time', 'bis $time');
+  String get calNothing => _t('Nothing coming up', 'Niets gepland', 'Keine Termine');
+
+  /// A day in the calendar card's date column: `Wed 10 Dec`, `wo 10 dec`,
+  /// `Mi, 10. Dez` - the same words as the web card.
+  String shortDate(DateTime d) {
+    final month = months[d.month - 1].substring(0, 3);
+    return switch (lang) {
+      Lang.en || Lang.nl => '${dayShort(d)} ${d.day} $month',
+      Lang.de => '${dayShort(d)}, ${d.day}. $month',
+    };
+  }
+
   // ---- buttons, camera -----------------------------------------------------
 
   String get tapAgain => _t('Tap again', 'Tik nogmaals', 'Erneut tippen');

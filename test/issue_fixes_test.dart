@@ -15,6 +15,12 @@ import 'package:nspanel_app/util/text_scale.dart';
 import 'connection_test.dart' show FakeHa, st;
 import 'package:nspanel_app/l10n/strings.dart';
 
+final _tomorrow = () {
+  final n = DateTime.now();
+  final d = DateTime(n.year, n.month, n.day + 1);
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}();
+
 final _house = {
   'light.l': st('light.l', 'on', {
     'friendly_name': 'A rather long light name in the hallway',
@@ -48,6 +54,13 @@ final _house = {
   }),
   'binary_sensor.leak': st('binary_sensor.leak', 'on', {'friendly_name': 'Leak'}),
   'binary_sensor.door': st('binary_sensor.door', 'off', {'friendly_name': 'Door'}),
+  // the calendar card's state fallback: the fake refuses the subscription
+  'calendar.k': st('calendar.k', 'off', {
+    'message': 'A rather long event title, the whole family is coming over',
+    'start_time': '$_tomorrow 07:30:00',
+    'end_time': '$_tomorrow 08:00:00',
+    'all_day': false,
+  }),
   'alarm_control_panel.a': st('alarm_control_panel.a', 'disarmed', {
     'friendly_name': 'Alarm',
     'code_format': 'number',
@@ -371,6 +384,18 @@ void main() {
         'show_precipitation': true,
       },
       'clock': {'type': 'custom:nspanel-clock-card', 'height': 304},
+      'calendar': {
+        'type': 'custom:nspanel-calendar-card',
+        'height': 120,
+        'entities': [
+          {'entity': 'calendar.k', 'name': 'Family'},
+        ],
+      },
+      'calendar, nothing coming up': {
+        'type': 'custom:nspanel-calendar-card',
+        'height': 140,
+        'entities': ['calendar.nothing'],
+      },
     };
     cards.forEach((name, config) {
       testWidgets(name, (t) async {
@@ -381,6 +406,9 @@ void main() {
         await t.pumpWidget(_app(config, env));
         await t.pump(const Duration(milliseconds: 100));
         expect(t.takeException(), isNull, reason: 'at the normal size');
+        if (name == 'calendar') {
+          expect(find.textContaining('the whole family'), findsOneWidget);
+        }
         await t.pumpWidget(_app(config, env, scale: Settings.maxTextSize / 100));
         await t.pump(const Duration(milliseconds: 100));
         expect(t.takeException(), isNull);

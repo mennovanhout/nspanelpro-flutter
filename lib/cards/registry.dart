@@ -4,6 +4,7 @@ import '../config/dashboard.dart';
 import '../ui/theme.dart';
 import 'alarm_card.dart';
 import 'button_card.dart';
+import 'calendar_card.dart';
 import 'camera_card.dart';
 import 'switch_card.dart';
 import 'climate_card.dart';
@@ -56,6 +57,8 @@ Widget buildCard(CardConfig c, PanelEnv env) {
     case 'weather-forecast':
       // Home Assistant's own weather card, drawn as ours
       return WeatherCard(config: weatherConfigFromHa(c), env: env);
+    case 'nspanel-calendar-card':
+      return CalendarCard(config: c, env: env);
     case 'nspanel-clock-card':
       return ClockCard(config: c, env: env);
     case 'nspanel-markdown-card':
