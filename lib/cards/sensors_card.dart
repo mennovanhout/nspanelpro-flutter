@@ -8,8 +8,11 @@ import '../util/color.dart';
 import '../util/fmt.dart';
 import '../util/icons.dart';
 import 'env.dart';
+import 'tap_action.dart';
 
-/// Two to four readings side by side. The density card.
+/// Two to four readings side by side. The density card. A `tap_action` (the
+/// entry's own, else the card's) makes a reading a button too; without one a
+/// tap does nothing, since there is no more-info dialog to open here.
 class SensorsCard extends StatelessWidget {
   const SensorsCard({super.key, required this.config, required this.env});
   final CardConfig config;
@@ -47,7 +50,8 @@ class SensorsCard extends StatelessWidget {
     final n = s?.numeric;
     final unit = item['unit'] != null ? item.str('unit')! : (s?.unit ?? '');
     final text = broken ? '—' : (n == null ? s.state : fmt(n, item['decimals'] as int?));
-    return Container(
+    final action = tapActionFor(item, config);
+    final cell = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: .06),
@@ -69,6 +73,12 @@ class SensorsCard extends StatelessWidget {
               style: const TextStyle(color: Ns.muted, fontSize: 13)),
         ],
       ),
+    );
+    if (action == null) return cell;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => runTapAction(env, id, action),
+      child: cell,
     );
   }
 }

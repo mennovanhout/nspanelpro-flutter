@@ -10,8 +10,10 @@ import '../util/fmt.dart';
 import '../util/icons.dart';
 import '../l10n/strings.dart';
 import 'env.dart';
+import 'tap_action.dart';
 
 /// One reading, as large as the card allows. Optional range bar and severity.
+/// A `tap_action` on the card makes it a button as well.
 class SensorCard extends StatelessWidget {
   const SensorCard({super.key, required this.config, required this.env});
   final CardConfig config;
@@ -58,7 +60,8 @@ class SensorCard extends StatelessWidget {
             ? L.of(context).unavailable
             : (sec != null ? '${friendlyName(sec, secondary!)} ${fmt(sec.numeric)}${sec.unit}' : '');
 
-        return InfoShell(
+        final action = tapActionFor(null, config);
+        final shell = InfoShell(
           height: config.numOr('height', 200),
           accent: accent,
           fill: fill,
@@ -80,6 +83,12 @@ class SensorCard extends StatelessWidget {
               ),
             ],
           ),
+        );
+        if (action == null) return shell;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => runTapAction(env, entity, action),
+          child: shell,
         );
       },
     );
