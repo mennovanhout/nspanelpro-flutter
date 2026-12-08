@@ -93,8 +93,19 @@ List<MdBlock> parseMarkdown(String source) {
 
 // Longest markers first, so `**` is not read as two `*`. A mark opens before a
 // non-space and closes after one, as in CommonMark, so `5 * 3 * 2` stays
-// arithmetic.
-final _inline = RegExp(r'(\*\*|__)(?=\S)(.+?)(?<=\S)\1|~~(.+?)~~|`([^`]+)`|(\*|_)(?=\S)(.+?)(?<=\S)\5');
+// arithmetic. An underscore inside a word is never a mark - `sensor_living_room`
+// and `not_home` are what templates print all day - while an asterisk inside a
+// word still is, as in CommonMark and in Home Assistant's own markdown card.
+// Groups: 1-2 bold (`**`, `__`), 3 strike, 4 code, 5-6 italic (`*`, `_`).
+final _inline = RegExp(
+  r'\*\*(?=\S)(.+?)(?<=\S)\*\*'
+  r'|(?<![\p{L}\p{N}_])__(?=\S)(.+?)(?<=\S)__(?![\p{L}\p{N}_])'
+  r'|~~(.+?)~~'
+  r'|`([^`]+)`'
+  r'|\*(?=\S)(.+?)(?<=\S)\*'
+  r'|(?<![\p{L}\p{N}_])_(?=\S)(.+?)(?<=\S)_(?![\p{L}\p{N}_])',
+  unicode: true,
+);
 
 /// The inline markup of one block as spans over [base].
 List<InlineSpan> inlineSpans(String text, TextStyle base) {
@@ -102,9 +113,11 @@ List<InlineSpan> inlineSpans(String text, TextStyle base) {
   var at = 0;
   for (final m in _inline.allMatches(text)) {
     if (m.start > at) spans.add(TextSpan(text: text.substring(at, m.start)));
-    if (m.group(2) != null) {
+    final bold = m.group(1) ?? m.group(2);
+    final italic = m.group(5) ?? m.group(6);
+    if (bold != null) {
       spans.add(TextSpan(
-          children: inlineSpans(m.group(2)!, base),
+          children: inlineSpans(bold, base),
           style: const TextStyle(fontWeight: FontWeight.w700)));
     } else if (m.group(3) != null) {
       spans.add(TextSpan(
@@ -118,7 +131,7 @@ List<InlineSpan> inlineSpans(String text, TextStyle base) {
               backgroundColor: Colors.white.withValues(alpha: .10))));
     } else {
       spans.add(TextSpan(
-          children: inlineSpans(m.group(6)!, base),
+          children: inlineSpans(italic!, base),
           style: const TextStyle(fontStyle: FontStyle.italic)));
     }
     at = m.end;

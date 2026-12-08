@@ -67,6 +67,18 @@ void main() {
       expect(spans.map(_plain).join(), 'vertrek nu');
     });
 
+    test('an underscore inside a word stays, as in HA and CommonMark', () {
+      for (final s in ['sensor_living_room is on', 'switch.is_on_off', 'not_home', 'a_b_c']) {
+        final spans = inlineSpans(s, base);
+        expect(spans.map(_plain).join(), s, reason: s);
+      }
+      // still a mark at a word's edge
+      final spans = inlineSpans('it is _now_ or __never__', base);
+      expect(spans.map(_plain).join(), 'it is now or never');
+      expect((spans[1] as TextSpan).style!.fontStyle, FontStyle.italic);
+      expect((spans[3] as TextSpan).style!.fontWeight, FontWeight.w700);
+    });
+
     test('arithmetic is not italic', () {
       final spans = inlineSpans('5 * 3 * 2', base);
       expect(spans, hasLength(1));
