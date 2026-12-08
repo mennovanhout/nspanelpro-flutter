@@ -106,7 +106,7 @@ as the nspanel weather card: `entity`, `name`, `show_forecast`, `forecast_type` 
 `forecast_slots` carry over, so a dashboard that already has one needs no rewrite. Add
 `show_precipitation: true` to either for the chance and amount of rain under each hour or day.
 
-**Markdown card** (`custom:nspanel-markdown-card`, added in this fork): text you write
+**Markdown card** (`custom:nspanel-markdown-card`): text you write
 yourself, with Home Assistant templates in it. Home Assistant renders the template over the
 websocket (`render_template`) and sends it again whenever an entity it reads changes, so the
 panel never evaluates Jinja itself. Home Assistant's own `type: markdown` card is drawn the
@@ -462,8 +462,7 @@ back in front, and the launcher keeps running underneath.
 
 Once the panel is a Home Assistant device (next section) it has an **update entity**: HA
 shows "0.3.0 available" with the release notes and an Install button, and the panel
-downloads the APK from this repo's GitHub Releases (in this fork:
-`reiniertc/nspanelpro-flutter`, signed with the fork's own key) and installs it on its own - no adb, no
+downloads the APK from this repo's GitHub Releases and installs it on its own - no adb, no
 one at the panel. Four panels are four Install buttons, or one automation.
 
 How it can do that: the NSPanel Pro ships with adb listening on its own port 5555 with

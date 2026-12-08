@@ -66,9 +66,7 @@ class Updater {
   Updater({
     required this.installed,
     required this.dir,
-    // This fork updates from its own releases: they are signed with the
-    // fork's key, and upstream's APKs would be refused over them.
-    this.repo = 'reiniertc/nspanelpro-flutter',
+    this.repo = 'mennovanhout/nspanelpro-flutter',
     Fetch? fetch,
     Download? download,
     AdbShell? shell,
