@@ -100,6 +100,21 @@ without restarting the app. Pending tap feedback from the previous configuration
 is discarded. The matching web-card extension opens HA more-info for the same
 target; older bundles ignore `detail_entity` and use the original entity.
 
+The sensor and sensors cards take Home Assistant's own `tap_action` (the shape Mushroom
+uses), on the card or, on the sensors card, per entry - so a temperature can also be the
+button for its radiator. The app runs `toggle` (the tapped reading's entity) and
+`perform-action` / `call-service`; the rest (`more-info`, `navigate`, `url`, …) need the
+browser and do nothing here. Without a `tap_action`, a tap on a reading does nothing, as
+before.
+
+
+The **calendar card** (`custom:nspanel-calendar-card`) lists what is coming up from one or
+more calendars - bin days, birthdays - with `colors` rules that paint an event by its title,
+exactly as the cards README describes. The events come from Home Assistant's calendar
+subscription (2026.5 and later), pushed again whenever a calendar changes; on an older Home
+Assistant each calendar shows the one next event its state carries (the browser card's REST
+fallback needs the browser's session). A tap does nothing here, since there is no more-info
+dialog to open.
 
 Home Assistant's own **weather forecast card** (`type: weather-forecast`) renders too, drawn
 as the nspanel weather card: `entity`, `name`, `show_forecast`, `forecast_type` and
@@ -123,7 +138,12 @@ same way: `content` and `title` carry over and `text_only: true` is `transparent
 
 Markdown here is the part a panel needs: `#`/`##`/`###` headings, `-`/`*` and `1.` lists,
 `---`, paragraphs (a single newline is a line break), and `**bold**`, `*italic*`,
-`~~strike~~` and `` `code` `` inline. No tables, images, links or HTML.
+`~~strike~~` and `` `code` `` inline. No tables, images, links or HTML. An underscore inside a
+word is left alone, so `not_home` and `sensor.living_room` print as written.
+
+Native-only for now: the web cards have no `nspanel-markdown-card` yet, so a browser showing
+the same dashboard draws an error where it sits. Home Assistant's own `type: markdown` card
+works in both - the browser draws HA's, the panel draws this one.
 
 ```yaml
 type: custom:nspanel-markdown-card
@@ -202,6 +222,7 @@ matching empty card, so Lovelace does not complain either); the app reads it and
   clock_size: 64              # height of the digits in px, 24-160; the date and the
                               # panel scale with it
   clock_date: true            # the day and date under the time; default true
+  hour_24: true               # false for a 12-hour clock: 3:05 pm; default true
   move_every: 60              # seconds between clock positions while it wanders; default 60
   frost: true                 # frosted panel behind the clock; default true
   weather: weather.home       # the weather with the clock: condition and temperature now;
@@ -232,6 +253,7 @@ Every option, in one place:
 | `move_every` | `60` | seconds between spots while it wanders; 10 at the least |
 | `clock_size` | `64` | height of the digits in px, 24-160; the date, the weather and the panel scale with it |
 | `clock_date` | `true` | the day and date under the time |
+| `hour_24` | `true` | `false` for a 12-hour clock, 3:05 with a small am/pm, as on the clock card |
 | `frost` | `true` | the frosted panel behind the clock; `false` for the text alone |
 | **Weather** | | |
 | `weather` | none | a `weather.*` entity: the condition and the temperature now, under the date |
@@ -750,7 +772,8 @@ websocket client is a port of the one verified against a fake HA in the cards re
 tested the same way here (`flutter test`).
 
 Not here: Home Assistant's more-info dialog. Where the web cards open it, this app opens the
-card's own sheet (climate) or does nothing (read-only cards). And only these fourteen card
+card's own sheet (climate) or does nothing (read-only cards; a `tap_action` on the sensor
+cards still runs `toggle` and `perform-action`). And only these fifteen card
 types render; this is a panel, not a browser.
 
 ## License

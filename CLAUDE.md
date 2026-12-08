@@ -67,7 +67,8 @@ sounds, TTS through HA, self-update from GitHub Releases, start on boot.
 - **Card options are the cards repo's.** When adding an option here, add it to the cards repo
   (default literal, README row, editor schema) or document it as native-only in both READMEs.
   Native-only today: `sounds` and `haptics` on the alarm card; `live` and `muted` on the
-  camera card.
+  camera card; the whole `nspanel-markdown-card` (no web card yet - HA's own `markdown` card
+  is the one that works in both).
 - **A gray card on the panel is an exception in that card's build or layout.** Release builds
   draw a throwing widget as a plain gray box and log nothing visible. Reproduce it in a widget
   test inside a `Column`, as a page is, and assert `tester.takeException()` is null (see
