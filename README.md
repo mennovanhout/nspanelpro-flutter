@@ -106,6 +106,36 @@ as the nspanel weather card: `entity`, `name`, `show_forecast`, `forecast_type` 
 `forecast_slots` carry over, so a dashboard that already has one needs no rewrite. Add
 `show_precipitation: true` to either for the chance and amount of rain under each hour or day.
 
+**Markdown card** (`custom:nspanel-markdown-card`): text you write
+yourself, with Home Assistant templates in it. Home Assistant renders the template over the
+websocket (`render_template`) and sends it again whenever an entity it reads changes, so the
+panel never evaluates Jinja itself. Home Assistant's own `type: markdown` card is drawn the
+same way: `content` and `title` carry over and `text_only: true` is `transparent: true`.
+
+| Option | Default | |
+|---|---|---|
+| `content` | | Markdown, may contain Jinja |
+| `title`, `icon` | none | an optional header row |
+| `height` | `200` | px; text that does not fit is cut at the bottom |
+| `align` | `start` | `center` centres every block, across and down |
+| `transparent` | `false` | no card surface, for text straight on the page |
+| `accent` | text colour | heading and list-marker colour (hex) |
+
+Markdown here is the part a panel needs: `#`/`##`/`###` headings, `-`/`*` and `1.` lists,
+`---`, paragraphs (a single newline is a line break), and `**bold**`, `*italic*`,
+`~~strike~~` and `` `code` `` inline. No tables, images, links or HTML.
+
+```yaml
+type: custom:nspanel-markdown-card
+height: 300
+align: center
+transparent: true
+content: |
+  # Je vertrekt over {{ ((as_datetime(state_attr('timer.vertrektimer', 'finishes_at'))
+     - now()).total_seconds() / 60) | round(0, 'ceil') | int }} min
+  Alles uit, alarm aan, poort op slot
+```
+
 The camera card is a doorbell or a driveway as a still, asked for at the card's own size and
 replaced about once a second - and only while its page is the one showing and the
 screensaver is not up, so a camera on its own page costs nothing the rest of the time. Home
@@ -720,7 +750,7 @@ websocket client is a port of the one verified against a fake HA in the cards re
 tested the same way here (`flutter test`).
 
 Not here: Home Assistant's more-info dialog. Where the web cards open it, this app opens the
-card's own sheet (climate) or does nothing (read-only cards). And only these thirteen card
+card's own sheet (climate) or does nothing (read-only cards). And only these fourteen card
 types render; this is a panel, not a browser.
 
 ## License

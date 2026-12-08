@@ -11,6 +11,7 @@ import 'clock_card.dart';
 import 'cover_card.dart';
 import 'env.dart';
 import 'light_card.dart';
+import 'markdown_card.dart';
 import 'media_card.dart';
 import 'sensor_card.dart';
 import 'sensors_card.dart';
@@ -57,6 +58,12 @@ Widget buildCard(CardConfig c, PanelEnv env) {
       return WeatherCard(config: weatherConfigFromHa(c), env: env);
     case 'nspanel-clock-card':
       return ClockCard(config: c, env: env);
+    case 'nspanel-markdown-card':
+      return MarkdownCard(config: c, env: env);
+    case 'markdown':
+      // Home Assistant's own markdown card, drawn as ours: same `content`
+      // and `title`, and `text_only` is our `transparent`.
+      return MarkdownCard(config: markdownConfigFromHa(c), env: env);
     case 'nspanel-screensaver':
       // config for the app, read elsewhere; nothing to draw
       return const SizedBox.shrink();
