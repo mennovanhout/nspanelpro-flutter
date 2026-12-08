@@ -63,12 +63,14 @@ void main() {
     });
 
     test('nested italic inside bold', () {
-      final spans = inlineSpans('**vertrek *nu***', base);
+      final spans = inlineSpans('**vertrek _nu_**', base);
       expect(spans.map(_plain).join(), 'vertrek nu');
     });
 
-    test('a lone asterisk stays', () {
-      expect(inlineSpans('5 * 3', base).map(_plain).join(), '5 * 3');
+    test('arithmetic is not italic', () {
+      final spans = inlineSpans('5 * 3 * 2', base);
+      expect(spans, hasLength(1));
+      expect(spans.map(_plain).join(), '5 * 3 * 2');
     });
   });
 

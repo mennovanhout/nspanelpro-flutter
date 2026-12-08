@@ -91,8 +91,10 @@ List<MdBlock> parseMarkdown(String source) {
   return out;
 }
 
-// Longest markers first, so `**` is not read as two `*`.
-final _inline = RegExp(r'(\*\*|__)(.+?)\1|~~(.+?)~~|`([^`]+)`|(\*|_)(.+?)\5');
+// Longest markers first, so `**` is not read as two `*`. A mark opens before a
+// non-space and closes after one, as in CommonMark, so `5 * 3 * 2` stays
+// arithmetic.
+final _inline = RegExp(r'(\*\*|__)(?=\S)(.+?)(?<=\S)\1|~~(.+?)~~|`([^`]+)`|(\*|_)(?=\S)(.+?)(?<=\S)\5');
 
 /// The inline markup of one block as spans over [base].
 List<InlineSpan> inlineSpans(String text, TextStyle base) {
