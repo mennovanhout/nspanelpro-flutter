@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'audio/announcer.dart';
 import 'cards/env.dart';
 import 'cards/registry.dart';
+import 'cards/visible.dart';
 import 'mqtt/bridge.dart';
 import 'mqtt/client.dart';
 import 'l10n/ha_language.dart';
@@ -476,15 +477,26 @@ class _DashboardState extends State<Dashboard> {
     index: index,
     shown: _shownPage,
     awake: _awake,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < p.cards.length; i++) ...[
-          if (i > 0) const SizedBox(height: Ns.gap),
-          // cards rise into place, staggered, when a page first shows
-          Enter(index: i, animate: animate, child: buildCard(p.cards[i], _env)),
+    // a card whose `visibility` (or conditional card's `conditions`) does
+    // not hold is left out, and the page closes up around it
+    child: VisibleCards(
+      cards: p.cards,
+      env: _env,
+      builder: (_, shown) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var k = 0; k < shown.length; k++) ...[
+            if (k > 0) const SizedBox(height: Ns.gap),
+            // cards rise into place, staggered, when a page first shows
+            Enter(
+              key: ValueKey(shown[k]),
+              index: k,
+              animate: animate,
+              child: buildCard(p.cards[shown[k]], _env),
+            ),
+          ],
         ],
-      ],
+      ),
     ),
   );
 

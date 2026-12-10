@@ -120,10 +120,12 @@ List<CardConfig> _cardsOf(Map v) {
 /// the page - one level only. Stacks nested inside it, and any horizontal
 /// stack or grid, stay whole and render as layout (see the registry).
 /// The screensaver card is config for the app, not a card, and is dropped.
+/// A page stack with a `visibility` of its own stays whole, so its condition
+/// still covers all of it; the page is then empty while it does not hold.
 List<CardConfig> _flatten(CardConfig c) {
   final t = cardType(c);
   if (t == 'nspanel-screensaver') return const [];
-  if (t == 'vertical-stack' && c['cards'] is List) {
+  if (t == 'vertical-stack' && c['cards'] is List && c['visibility'] == null) {
     return c
         .maps('cards')
         .where((x) => cardType(x) != 'nspanel-screensaver')
