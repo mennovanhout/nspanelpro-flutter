@@ -37,6 +37,9 @@ class FakeHa implements HaTransport {
   String? streamUrl;
   bool streamHangs = false;
 
+  /// auth/current_user: the id of the token's user.
+  String currentUserId = 'panel-user';
+
   /// render_template: what HA would make of a template. Null renders it as
   /// written. [renderTemplateIds] are the live subscriptions, for [rerender].
   String Function(String template)? renderTemplate;
@@ -271,6 +274,13 @@ class FakeHa implements HaTransport {
           // a beat later, like a real alarm: the card's optimistic label is visible meanwhile
           Timer(const Duration(milliseconds: 50), () => push(id));
         }
+      case 'auth/current_user':
+        _emit({
+          'id': msg['id'],
+          'type': 'result',
+          'success': true,
+          'result': {'id': currentUserId, 'name': 'Panel', 'is_admin': false},
+        });
       case 'get_config':
         _emit({
           'id': msg['id'],

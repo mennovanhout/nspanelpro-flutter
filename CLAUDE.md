@@ -69,6 +69,12 @@ sounds, TTS through HA, self-update from GitHub Releases, start on boot.
   Native-only today: `sounds` and `haptics` on the alarm card; `live` and `muted` on the
   camera card; the whole `nspanel-markdown-card` (no web card yet - HA's own `markdown` card
   is the one that works in both).
+- **Card conditions are applied by the list, not the card.** `visibility` and the
+  `conditional` card's `conditions` (`lib/config/visibility.dart`) are read by `VisibleCards`
+  (`lib/cards/visible.dart`) around every page and stack: hidden cards are left out, so gaps
+  and rows close up, and each built card is keyed by its configured index so it keeps its
+  state. It listens to just the entities the conditions name; a list without conditions adds
+  nothing. Nothing to do in the cards repo: the browser applies these itself.
 - **A gray card on the panel is an exception in that card's build or layout.** Release builds
   draw a throwing widget as a plain gray box and log nothing visible. Reproduce it in a widget
   test inside a `Column`, as a page is, and assert `tester.takeException()` is null (see

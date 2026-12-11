@@ -16,6 +16,7 @@ import 'markdown_card.dart';
 import 'media_card.dart';
 import 'sensor_card.dart';
 import 'sensors_card.dart';
+import 'visible.dart';
 import 'status_card.dart';
 import 'weather_card.dart';
 import 'weather_pro_card.dart';
@@ -70,14 +71,41 @@ Widget buildCard(CardConfig c, PanelEnv env) {
     case 'nspanel-screensaver':
       // config for the app, read elsewhere; nothing to draw
       return const SizedBox.shrink();
+    case 'conditional':
+      // HA's conditional card: its `conditions` are applied by the list it
+      // sits in (see VisibleCards), like `visibility` on any card; here it
+      // is just its `card`, which may carry a `visibility` of its own.
+      final inner = c['card'];
+      if (inner is! Map) return const SizedBox.shrink();
+      final card = inner.cast<String, dynamic>();
+      return VisibleCards(
+        cards: [card],
+        env: env,
+        builder: (_, shown) => shown.isEmpty ? const SizedBox.shrink() : buildCard(card, env),
+      );
     case 'vertical-stack':
-      return VStack(children: [for (final x in c.maps('cards')) buildCard(x, env)]);
+      final cards = c.maps('cards');
+      return VisibleCards(
+        cards: cards,
+        env: env,
+        builder: (_, shown) => VStack(children: [for (final i in shown) keyed(i, buildCard(cards[i], env))]),
+      );
     case 'horizontal-stack':
-      return HStack(children: [for (final x in c.maps('cards')) buildCard(x, env)]);
+      final cards = c.maps('cards');
+      return VisibleCards(
+        cards: cards,
+        env: env,
+        builder: (_, shown) => HStack(children: [for (final i in shown) keyed(i, buildCard(cards[i], env))]),
+      );
     case 'grid':
-      return GridStack(
-        columns: c.intOr('columns', 3).clamp(1, 4),
-        children: [for (final x in c.maps('cards')) buildCard(x, env)],
+      final cards = c.maps('cards');
+      return VisibleCards(
+        cards: cards,
+        env: env,
+        builder: (_, shown) => GridStack(
+          columns: c.intOr('columns', 3).clamp(1, 4),
+          children: [for (final i in shown) keyed(i, buildCard(cards[i], env))],
+        ),
       );
     default:
       return UnsupportedCard(type: c['type']?.toString() ?? '(no type)');
