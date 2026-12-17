@@ -241,6 +241,26 @@ class HaConnection {
     }
   }
 
+  /// The id of the user whose token the panel holds, for a `user` visibility
+  /// condition. Asked once per connection and only when such a condition
+  /// exists; null when HA did not answer.
+  Future<String?> currentUserId() {
+    if (_userFor != generation || _user == null) {
+      _userFor = generation;
+      _user = send({'type': 'auth/current_user'})
+          .then<String?>((r) => (r as Map?)?['id']?.toString())
+          .catchError((Object e) {
+        debugPrint('auth/current_user failed: $e');
+        _userFor = -1; // ask again next time
+        return null;
+      });
+    }
+    return _user!;
+  }
+
+  Future<String?>? _user;
+  int _userFor = -1;
+
   Future<Map<String, dynamic>> fetchLovelace(String? urlPath) async {
     final r = await send({
       'type': 'lovelace/config',

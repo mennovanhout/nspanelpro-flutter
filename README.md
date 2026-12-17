@@ -54,6 +54,44 @@ views:
                 entities: [sensor.outside_temp, sensor.outside_hum, sensor.wind]
 ```
 
+### Showing a card only when it applies
+
+Home Assistant's card conditions work here too, in both spellings: `visibility:` on any card,
+and the `conditional` card around one. The panel decides them itself, live: a hidden card is
+left out of its page or stack, which closes up around it, and a horizontal stack's other cards
+share the row, as in the browser.
+
+```yaml
+- type: vertical-stack
+  cards:
+    - type: markdown
+      content: The cat still needs feeding
+      visibility:
+        - condition: state
+          entity: input_boolean.cat_fed
+          state: "off"
+    - type: conditional
+      conditions:
+        - condition: numeric_state
+          entity: sensor.active_notifications
+          below: 1
+      card:
+        type: markdown
+        content: No notifications
+```
+
+| Condition | Here |
+|---|---|
+| `state` | `state` or `state_not`, a value or a list; an entity id there stands for its state |
+| `numeric_state` | `above`, `below` (strict), a number or an entity |
+| `screen` | `media_query` against the panel's screen: `orientation`, `min-`/`max-` `width`/`height`, `aspect-ratio`, `and`, `,`, `not`. A square screen is portrait, as in CSS |
+| `user` | the user whose token the panel holds (asked from HA once per connection) |
+| `and`, `or` | nested `conditions` |
+| no `condition:` | the old form, `entity` with `state` or `state_not` |
+
+A condition it does not know counts as met, so a card is never lost to a newer kind. A page of
+the swipe card with a `visibility` of its own is an empty page while it does not hold.
+
 Every card and option is documented in the cards repo's README; this app takes the same ones.
 Heights are in logical pixels, which on the panel at stock density are the panel's pixels.
 
