@@ -145,6 +145,10 @@ button for its radiator. The app runs `toggle` (the tapped reading's entity) and
 browser and do nothing here. Without a `tap_action`, a tap on a reading does nothing, as
 before.
 
+On the sensors card an entry also takes `state_entity` and `color`: the reading lights up in
+that colour (the card's `accent` without one) while that entity is `on`, so the temperature
+shows whether its radiator is running.
+
 
 The **calendar card** (`custom:nspanel-calendar-card`) lists what is coming up from one or
 more calendars - bin days, birthdays - with `colors` rules that paint an event by its title,

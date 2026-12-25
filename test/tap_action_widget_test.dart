@@ -115,6 +115,51 @@ void main() {
     expect(fake.calls, isEmpty);
   });
 
+  testWidgets('sensors: state_entity lights a reading while it is on', (
+    tester,
+  ) async {
+    await boot();
+    await tester.pumpWidget(
+      host(
+        SensorsCard(
+          env: env,
+          config: {
+            'type': 'custom:nspanel-sensors-card',
+            'height': 180,
+            'accent': '#00ff00',
+            'entities': [
+              {
+                'entity': 'sensor.attic',
+                'state_entity': 'switch.radiator',
+                'color': '#ffa500',
+              },
+              {'entity': 'sensor.hum', 'state_entity': 'switch.radiator'},
+              // on, but nothing asked for it to light up
+              {'entity': 'switch.radiator', 'name': 'Own', 'color': '#ffa500'},
+            ],
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+    Color? name(String text) =>
+        tester.widget<Text>(find.text(text)).style?.color;
+    final quiet = name('Own');
+    expect(name('Attic'), quiet);
+    expect(name('Humidity'), quiet);
+
+    // only the switch changes, not the reading: the card has to listen to it
+    env.states.update(
+      'switch.radiator',
+      const HaState(entityId: 'switch.radiator', state: 'on', attributes: {}),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(name('Attic'), const Color(0xFFFFA500));
+    expect(name('Humidity'), const Color(0xFF00FF00));
+    expect(name('Own'), quiet);
+  });
+
   testWidgets('sensor: call-service with data on the card', (tester) async {
     await boot();
     await tester.pumpWidget(
