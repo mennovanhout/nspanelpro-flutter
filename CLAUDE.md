@@ -83,7 +83,7 @@ sounds, TTS through HA, self-update from GitHub Releases, start on boot.
   like auto brightness). It tapers, so big numbers do not grow, and it sits inside
   `DisplayOverlay` so the screensaver keeps its own `clock_size`. New fixed-height layouts belong
   in the "largest text size" group of `test/issue_fixes_test.dart`.
-- **Every word on screen comes from `lib/l10n/strings.dart`** (en/nl/de side by side), read
+- **Every word on screen comes from `lib/l10n/strings.dart`** (en/nl/de/cs side by side), read
   with `L.of(context)` inside a build so a language change rebuilds it; without an `L` above
   (most widget tests) it is English. `L` sits above the navigator and the screensaver overlay,
   fed by `DisplaySession.strings`. The language is the panel's `language` setting (MQTT

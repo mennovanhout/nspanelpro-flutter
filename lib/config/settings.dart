@@ -155,7 +155,7 @@ class Settings {
   int _textSize = 100;
   static const minTextSize = 80, maxTextSize = 140;
 
-  /// The panel's language: `en`, `nl`, `de`, or empty to follow Home
+  /// The panel's language: `en`, `nl`, `de`, `cs`, or empty to follow Home
   /// Assistant. Panel-only, like the text size; the select on the device
   /// page and setup.json's `language` set it.
   String language;

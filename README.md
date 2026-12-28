@@ -405,7 +405,7 @@ home (see Start on boot), so a stray Home press does not leave the launcher's me
 The panel's own screensaver and sleep do not count as away. Also `"return_after": 30` in
 `setup.json`.
 
-**Language.** The panel speaks English, Nederlands or Deutsch: every card, sheet, keypad, the
+**Language.** The panel speaks English, Nederlands, Deutsch or Čeština: every card, sheet, keypad, the
 screensaver's date and the setup screen. By default it follows Home Assistant - the language in
 the profile of the user whose token the panel has, or HA's system language when that user never
 picked one - and changes as soon as the profile does. Any other language falls back to English.
@@ -579,7 +579,7 @@ Give the app your MQTT broker and it registers itself through MQTT discovery: on
 | `number` Text size | 80-140%, everything but the screensaver (see Panel settings) |
 | `number` Close popups after | seconds before a long-press page closes itself; 0 is never (see Panel settings) |
 | `number` Return to dashboard after | seconds before the app comes back in front of another app; 0 is never (see Panel settings) |
-| `select` Language | Home Assistant (follow it), English, Nederlands or Deutsch (see Panel settings) |
+| `select` Language | Home Assistant (follow it), English, Nederlands, Deutsch or Čeština (see Panel settings) |
 | `button` Use dashboard settings | drops every override; the dashboard card is the config again |
 | `button` Stop audio | |
 | `sensor` Voice | `off`, `idle`, `listening`, `thinking` or `responding` (see Voice) |
