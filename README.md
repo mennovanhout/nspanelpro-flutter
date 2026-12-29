@@ -145,6 +145,9 @@ button for its radiator. The app runs `toggle` (the tapped reading's entity) and
 browser and do nothing here. Without a `tap_action`, a tap on a reading does nothing, as
 before.
 
+The **clock card** takes a `weather_entity`: the weather now beside the time, with its icon,
+temperature, condition and wind.
+
 On the sensors card an entry also takes `state_entity` and `color`: the reading lights up in
 that colour (the card's `accent` without one) while that entity is `on`, so the temperature
 shows whether its radiator is running.

@@ -146,43 +146,45 @@ class _ClockCardState extends State<ClockCard> {
                   const SizedBox(width: 12),
                   Expanded(
                     flex: 4,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Icon(
-                          mdi(weatherIcons[weatherState?.state] ?? 'mdi:weather-cloudy'),
-                          size: 42,
-                          color: Ns.text,
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          temp == null ? '—' : '${fmt(temp, 0)}$unit',
-                          maxLines: 1,
-                          style: const TextStyle(
+                    // as big as it is until the card is low or the text large
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Icon(
+                            mdi(weatherIcons[weatherState?.state] ?? 'mdi:weather-cloudy'),
+                            size: 42,
                             color: Ns.text,
-                            fontSize: 34,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: Ns.tabular,
                           ),
-                        ),
-                        if (condition.isNotEmpty)
+                          const SizedBox(height: 5),
                           Text(
-                            condition,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: subStyle,
-                          ),
-                        if (wind != null)
-                          Text(
-                            'Wind ${fmt(wind, 0)} $windUnit'.trim(),
-                            textAlign: TextAlign.center,
+                            temp == null ? '—' : '${fmt(temp, 0)}$unit',
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: subStyle,
+                            style: const TextStyle(
+                              color: Ns.text,
+                              fontSize: 34,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: Ns.tabular,
+                            ),
                           ),
-                      ],
+                          if (condition.isNotEmpty)
+                            Text(
+                              condition,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              style: subStyle,
+                            ),
+                          if (wind != null)
+                            Text(
+                              '${L.of(context).wind} ${fmt(wind, 0)} $windUnit'.trim(),
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              style: subStyle,
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ],

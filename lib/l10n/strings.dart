@@ -345,6 +345,7 @@ class Strings {
     _ => state(id.replaceAll('-', ' ')),
   };
   String get night => _t('Night', 'Nacht', 'Nacht', 'Noc');
+  String get wind => _t('Wind', 'Wind', 'Wind', 'Vítr');
 
   /// The screensaver's rain line: `80% · 1.2mm rain`.
   String rainLine(String rain) => _t('$rain rain', '$rain regen', '$rain Regen', '$rain déšť');

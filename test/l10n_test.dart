@@ -68,7 +68,7 @@ List<String> _everything(Strings t) => [
     'snowy-rainy', 'sunny', 'windy', 'windy-variant',
   ])
     t.condition(c),
-  t.night, t.rainLine('80%'),
+  t.night, t.wind, t.rainLine('80%'),
   t.tokenRejected, t.noCards('x'), t.defaultDashboardShort, t.theDefaultDashboard,
   t.couldNotLoad('x', 'e'), t.notTakenOver('x'), t.emptyForDefault,
   t.dashboardsHere, t.howToChange,
