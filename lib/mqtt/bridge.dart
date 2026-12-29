@@ -109,6 +109,7 @@ class PanelBridge {
     'en': 'English',
     'nl': 'Nederlands',
     'de': 'Deutsch',
+    'cs': 'Čeština',
   };
 
   /// A panel language code (empty = follow HA) as the select shows it.

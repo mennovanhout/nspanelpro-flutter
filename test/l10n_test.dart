@@ -30,7 +30,7 @@ Future<PanelEnv> _env(FakeHa fake) async {
   );
 }
 
-/// Every word, as a closure, so one test can hold all three languages to
+/// Every word, as a closure, so one test can hold all four languages to
 /// "said something" - a blank label is the failure a table like this has.
 List<String> _everything(Strings t) => [
   t.unavailable, t.unknown, t.missing, t.on, t.off, t.turnOn, t.turnOff,
@@ -86,14 +86,15 @@ void main() {
     expect(langFromCode('de_AT'), Lang.de);
     expect(langFromCode('DE-ch'), Lang.de);
     expect(langFromCode('en-GB'), Lang.en);
+    expect(langFromCode('cs-CZ'), Lang.cs);
     expect(langFromCode('fr'), isNull);
     expect(langFromCode(''), isNull);
     expect(langFromCode(null), isNull);
   });
 
-  test('every word exists in all three languages, and Dutch and German are not English', () {
+  test('every word exists in all four languages, and the others are not English', () {
     final en = _everything(Strings.en);
-    for (final t in [Strings.nl, Strings.de]) {
+    for (final t in [Strings.nl, Strings.de, Strings.cs]) {
       final other = _everything(t);
       expect(other.length, en.length);
       expect(other.where((s) => s.trim().isEmpty), isEmpty, reason: '${t.lang}');
@@ -112,11 +113,14 @@ void main() {
     expect(Strings.en.longDate(d), 'Monday 16 November');
     expect(Strings.nl.longDate(d), 'maandag 16 november');
     expect(Strings.de.longDate(d), 'Montag, 16. November');
+    expect(Strings.cs.longDate(d), 'pondělí 16. listopadu');
     expect(Strings.nl.dayShort(d), 'ma');
     expect(Strings.en.shortDate(d), 'Mon 16 Nov');
     expect(Strings.nl.shortDate(d), 'ma 16 nov');
     expect(Strings.de.shortDate(d), 'Mo, 16. Nov');
+    expect(Strings.cs.shortDate(d), 'po 16. 11.');
     expect(Strings.de.armIn('away'), 'Abwesend aktivieren');
+    expect(Strings.cs.armIn('away'), 'Zabezpečit: pryč');
     expect(Strings.en.armIn('away'), 'Arm away');
   });
 
